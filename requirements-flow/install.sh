@@ -1,0 +1,234 @@
+#!/bin/sh
+# Installs the requirements flow into a Git repo. Never overwrites existing files.
+
+set -u
+PATH="/usr/bin:/bin:$PATH"
+LC_ALL=C
+export PATH LC_ALL
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  sh install.sh <repo-path> [options]
+
+Required:
+  <repo-path>               Git repo to install into (a requirements repo or a code repo)
+
+Options:
+  --req-root <dir>          Folder for the requirements, relative to the repo root (default: .)
+  --owner <team>            GitHub user or team for CODEOWNERS. Example: @org/requirements
+  --lang tr|en              Language for the smell checks (default: en)
+  -h, --help                Shows this help
+USAGE
+}
+
+fail() {
+  echo "Error: $1" >&2
+  exit 1
+}
+
+TARGET=""
+REQ_ROOT="."
+OWNER=""
+LANG_CODE="en"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --req-root|--owner|--lang)
+      [ $# -ge 2 ] || fail "$1 needs a value."
+      case "$1" in
+        --req-root) REQ_ROOT=$2 ;;
+        --owner) OWNER=$2 ;;
+        --lang) LANG_CODE=$2 ;;
+      esac
+      shift 2
+      ;;
+    -*) fail "Unknown option: $1" ;;
+    *)
+      [ -z "$TARGET" ] || fail "Only one repo path can be given."
+      TARGET=$1
+      shift
+      ;;
+  esac
+done
+
+if [ -z "$TARGET" ]; then
+  usage >&2
+  exit 1
+fi
+
+KIT_DIR=$(cd "$(dirname "$0")" && pwd) || exit 1
+TEMPLATE="$KIT_DIR/template"
+[ -d "$TEMPLATE" ] || fail "Template folder not found: $TEMPLATE"
+command -v git > /dev/null 2>&1 || fail "Git not found."
+[ -d "$TARGET" ] || fail "Repo folder not found: $TARGET"
+ROOT=$(git -C "$TARGET" rev-parse --show-toplevel 2> /dev/null) ||
+  fail "$TARGET is not a Git repository. Run git init in the folder first."
+
+REQ_ROOT=$(printf '%s' "$REQ_ROOT" | tr '\\' '/')
+REQ_ROOT=${REQ_ROOT%/}
+REQ_ROOT=${REQ_ROOT#./}
+[ -n "$REQ_ROOT" ] || REQ_ROOT="."
+case "$REQ_ROOT" in
+  /*|*:*|..|../*|*/../*|*/..) fail "--req-root must be relative to the repo root: $REQ_ROOT" ;;
+esac
+
+case "$LANG_CODE" in
+  tr|en) ;;
+  *) fail "--lang must be tr or en: $LANG_CODE" ;;
+esac
+
+case "$OWNER" in
+  ""|@*) ;;
+  *) OWNER="@$OWNER" ;;
+esac
+
+NL='
+'
+ADDED=""
+UPDATED=""
+KEPT=""
+TODO=""
+
+add_todo() {
+  TODO="$TODO  - $1$NL"
+}
+
+# Copies template file $1 to $2 (default: same path) and returns 0 if it does not exist.
+# Otherwise leaves it alone and returns 1.
+copy_new() {
+  dest=${2:-$1}
+  if [ -e "$ROOT/$dest" ]; then
+    KEPT="$KEPT  - $dest$NL"
+    return 1
+  fi
+  mkdir -p "$ROOT/$(dirname "$dest")" && cp "$TEMPLATE/$1" "$ROOT/$dest" || fail "Could not copy: $dest"
+  ADDED="$ADDED  - $dest$NL"
+  return 0
+}
+
+escape_sed() {
+  printf '%s' "$1" | sed 's/[\\&|]/\\&/g'
+}
+
+replace_in_file() {
+  temp=$(mktemp) || fail "Could not create a temporary file."
+  sed "$2" "$ROOT/$1" > "$temp" && cat "$temp" > "$ROOT/$1" || fail "Could not update: $1"
+  rm -f "$temp"
+}
+
+append_line() {
+  if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then
+    echo >> "$1"
+  fi
+  printf '%s\n' "$2" >> "$1"
+}
+
+# Files with their own merge logic below; the loop skips them.
+for file in $(cd "$TEMPLATE" && find . -type f -not -path '*/__pycache__/*' | sed 's|^\./||' | sort); do
+  case "$file" in
+    CLAUDE.md|.gitattributes) continue ;;
+    req.config|team.md|glossary.md|smells-*.txt|templates/*|inbox/*|reqs/*|reports/*|decisions/*|releases/*)
+      dest="$file"
+      [ "$REQ_ROOT" = "." ] || dest="$REQ_ROOT/$file"
+      ;;
+    *) dest="$file" ;;
+  esac
+  copy_new "$file" "$dest" || continue
+  case "$file" in
+    tools/req.py)
+      [ "$REQ_ROOT" = "." ] ||
+        replace_in_file "$dest" "s|\"REQ_ROOT\", \".\"|\"REQ_ROOT\", \"$(escape_sed "$REQ_ROOT")\"|" ;;
+    req.config)
+      replace_in_file "$dest" "s|^lang: en|lang: $LANG_CODE|" ;;
+    .github/CODEOWNERS)
+      if [ -n "$OWNER" ]; then
+        replace_in_file "$dest" "/^# Replace @YOUR_TEAM/d"
+        replace_in_file "$dest" "s|@YOUR_TEAM|$(escape_sed "$OWNER")|g"
+      fi ;;
+    tools/req.sh) chmod +x "$ROOT/$dest" ;;
+    .githooks/pre-commit)
+      chmod +x "$ROOT/$dest"
+      git -C "$ROOT" add --chmod=+x -- .githooks/pre-commit 2> /dev/null ||
+        add_todo "Add .githooks/pre-commit as executable: git add --chmod=+x .githooks/pre-commit" ;;
+  esac
+done
+
+if ! grep -q 'tools/req.sh' "$ROOT/AGENTS.md"; then
+  add_todo "Add the rules from this file to the existing AGENTS.md: $TEMPLATE/AGENTS.md"
+fi
+
+if grep -q '@YOUR_TEAM' "$ROOT/.github/CODEOWNERS"; then
+  add_todo "Replace @YOUR_TEAM in .github/CODEOWNERS with your GitHub team."
+fi
+
+if [ -e "$ROOT/CLAUDE.md" ]; then
+  if grep -q '@AGENTS.md' "$ROOT/CLAUDE.md"; then
+    KEPT="$KEPT  - CLAUDE.md$NL"
+  else
+    append_line "$ROOT/CLAUDE.md" '@AGENTS.md'
+    UPDATED="$UPDATED  - CLAUDE.md (added @AGENTS.md)$NL"
+  fi
+else
+  copy_new CLAUDE.md
+fi
+
+if [ -e "$ROOT/.gitattributes" ]; then
+  changed=0
+  while IFS= read -r line; do
+    if ! grep -qxF "$line" "$ROOT/.gitattributes"; then
+      append_line "$ROOT/.gitattributes" "$line"
+      changed=1
+    fi
+  done < "$TEMPLATE/.gitattributes"
+  if [ "$changed" -eq 1 ]; then
+    UPDATED="$UPDATED  - .gitattributes (added missing lines)$NL"
+  else
+    KEPT="$KEPT  - .gitattributes$NL"
+  fi
+else
+  copy_new .gitattributes
+fi
+
+if ! grep -q 'req.sh' "$ROOT/.claude/settings.json"; then
+  add_todo "Add the hooks and permissions sections from this file to the existing .claude/settings.json: $TEMPLATE/.claude/settings.json"
+fi
+
+CURRENT_HOOKS=$(git -C "$ROOT" config --get core.hooksPath 2> /dev/null || true)
+OLD_HOOK=$(git -C "$ROOT" rev-parse --git-path hooks/pre-commit 2> /dev/null)
+if [ "$CURRENT_HOOKS" = ".githooks" ]; then
+  :
+elif [ -n "$CURRENT_HOOKS" ]; then
+  add_todo "core.hooksPath was left unchanged because it is $CURRENT_HOOKS. Add this line to the pre-commit hook in that folder: sh tools/req.sh check"
+elif (cd "$ROOT" && [ -e "$OLD_HOOK" ]); then
+  add_todo "core.hooksPath was not set so the existing $OLD_HOOK hook keeps working. Add this line to that hook: sh tools/req.sh check"
+else
+  git -C "$ROOT" config core.hooksPath .githooks || fail "Could not set core.hooksPath."
+fi
+
+# req.py finds its files from its own location, but git commands need the repo as the working folder.
+CHECK_OUTPUT=$(cd "$ROOT" && sh "$ROOT/tools/req.sh" check 2>&1)
+CHECK_CODE=$?
+
+TEAM_FILE=team.md
+[ "$REQ_ROOT" = "." ] || TEAM_FILE="$REQ_ROOT/team.md"
+add_todo "Add the team members to $TEAM_FILE"
+add_todo "Review the files, commit and push."
+add_todo "Turn on branch protection on GitHub: require the Requirements check and one approval."
+add_todo "Each team member runs this once in their copy: git config core.hooksPath .githooks"
+add_todo "Each machine needs Python 3.8 or newer."
+
+echo "Repo: $ROOT"
+[ -n "$ADDED" ] && printf '\nAdded:\n%s' "$ADDED"
+[ -n "$UPDATED" ] && printf '\nUpdated:\n%s' "$UPDATED"
+[ -n "$KEPT" ] && printf '\nLeft alone because they already exist:\n%s' "$KEPT"
+printf '\nCheck:\n%s\n' "$CHECK_OUTPUT"
+printf '\nRemaining steps:\n%s' "$TODO"
+
+if [ "$CHECK_CODE" -ne 0 ]; then
+  echo
+  echo "The flow is installed, but the requirements check failed. Review the result above."
+  exit "$CHECK_CODE"
+fi
+exit 0

@@ -1,0 +1,96 @@
+#!/bin/bash
+# Tests install.sh in temporary repos. Usage: bash tests/test-install.sh
+
+KIT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+TEMPLATE="$KIT/template"
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/req-install-test.XXXXXX") || exit 1
+trap 'rm -rf "$WORK"' EXIT
+
+export GIT_CONFIG_GLOBAL="$WORK/gitconfig"
+export GIT_CONFIG_NOSYSTEM=1
+: > "$GIT_CONFIG_GLOBAL"
+
+PASS=0
+FAIL=0
+ok()  { PASS=$((PASS + 1)); echo "ok   - $1"; }
+bad() { FAIL=$((FAIL + 1)); echo "FAIL - $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/       /'; }
+
+new_repo() {
+  P="$WORK/$1"
+  mkdir -p "$P"
+  git -C "$P" init -q
+  git -C "$P" config user.name test
+  git -C "$P" config user.email test@example.invalid
+}
+install() { OUT=$(sh "$KIT/install.sh" "$@" 2>&1); CODE=$?; }
+expect_code() { if [ "$CODE" = "$1" ]; then ok "$2"; else bad "$2 (exit $CODE, expected $1)" "$OUT"; fi; }
+expect_has()  { case "$OUT" in *"$1"*) ok "$2" ;; *) bad "$2" "$OUT" ;; esac; }
+expect_file() { if [ -e "$P/$1" ]; then ok "$2"; else bad "$2 ($1 missing)"; fi; }
+expect_grep() { if grep -qF -- "$1" "$P/$2"; then ok "$3"; else bad "$3" "$(cat "$P/$2")"; fi; }
+expect_nogrep() { if grep -qF -- "$1" "$P/$2"; then bad "$3" "$(cat "$P/$2")"; else ok "$3"; fi; }
+
+echo "=== dedicated repo, defaults ==="
+new_repo dedicated
+install "$P"
+expect_code 0 "install succeeds, check passes"
+expect_file tools/req.py "tools/req.py at root"
+expect_file team.md "team.md at root"
+expect_grep '"REQ_ROOT", "."' tools/req.py "REQ_ROOT left as ."
+expect_grep "lang: en" req.config "default language en"
+expect_has "Remaining steps:" "remaining steps printed"
+expect_has "@YOUR_TEAM" "owner reminder when none given"
+if [ "$(git -C "$P" config core.hooksPath)" = ".githooks" ]; then ok "core.hooksPath set"; else bad "core.hooksPath set"; fi
+if git -C "$P" ls-files -s .githooks/pre-commit | grep -q '^100755'; then ok "pre-commit staged executable"; else bad "pre-commit staged executable"; fi
+[ -x "$P/tools/req.sh" ] && ok "req.sh executable" || bad "req.sh executable"
+MISSING=""
+while IFS= read -r f; do
+  [ -e "$P/$f" ] || MISSING="$MISSING $f"
+done < <(cd "$TEMPLATE" && find . -type f -not -path '*/__pycache__/*' | sed 's|^\./||')
+if [ -z "$MISSING" ]; then ok "every template file installed"; else bad "every template file installed" "$MISSING"; fi
+
+echo "=== --req-root requirements ==="
+new_repo sub
+install "$P" --req-root requirements
+expect_code 0 "install with req-root succeeds"
+expect_file requirements/team.md "team.md under req-root"
+expect_file requirements/reqs/.gitkeep "reqs under req-root"
+expect_file tools/req.py "tools stay at root"
+expect_file AGENTS.md "AGENTS.md stays at root"
+expect_grep '"REQ_ROOT", "requirements"' tools/req.py "REQ_ROOT rewritten"
+if [ -e "$P/team.md" ]; then bad "no team.md at root"; else ok "no team.md at root"; fi
+
+echo "=== existing files ==="
+new_repo existing
+printf '# mine\n' > "$P/AGENTS.md"
+printf '# my team\n' > "$P/team.md"
+install "$P"
+expect_code 0 "install with existing files succeeds"
+expect_grep "# mine" AGENTS.md "AGENTS.md unchanged"
+expect_grep "# my team" team.md "team.md unchanged"
+LEFT=${OUT#*Left alone}
+case "$LEFT" in *"  - AGENTS.md"*"  - team.md"*) ok "both listed under Left alone" ;; *) bad "both listed under Left alone" "$OUT" ;; esac
+
+echo "=== options ==="
+new_repo tr
+install "$P" --lang tr
+expect_code 0 "--lang tr succeeds"
+expect_grep "lang: tr" req.config "lang: tr written"
+new_repo de
+install "$P" --lang de
+expect_code 1 "--lang de rejected"
+new_repo owner
+install "$P" --owner org/req
+expect_code 0 "--owner succeeds"
+expect_grep "@org/req" .github/CODEOWNERS "owner set"
+expect_nogrep "@YOUR_TEAM" .github/CODEOWNERS "placeholder gone"
+new_repo badroot
+install "$P" --req-root ../x
+expect_code 1 "--req-root ../x rejected"
+expect_has "must be relative" "relative error explained"
+mkdir -p "$WORK/not-git"
+install "$WORK/not-git"
+expect_code 1 "non-git target rejected"
+
+echo
+echo "RESULT: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]
