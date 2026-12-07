@@ -30,10 +30,14 @@ def req_text(**kw) -> str:
         "open": "",
     }
     f.update(kw)
+    if "questions" in f:
+        f["open"] = f["questions"]
+    crit = f["criteria"] if "criteria" in f else "- " + f["criterion"]
+    extra = "".join(f"{k}: {f[k]}\n" for k in ("release", "depends_on", "supersedes") if k in f)
     return (
         f"---\nid: {f['id']}\ntitle: {f['title']}\narea: {f['area']}\ntype: {f['type']}\n"
-        f"status: {f['status']}\nauthor: {f['author']}\nsource: {f['source']}\n---\n"
-        f"## Statement\n{f['statement']}\n\n## Acceptance criteria\n- {f['criterion']}\n\n"
+        f"status: {f['status']}\nauthor: {f['author']}\nsource: {f['source']}\n{extra}---\n"
+        f"## Statement\n{f['statement']}\n\n## Acceptance criteria\n{crit}\n\n"
         f"## Open questions\n{f['open']}\n"
     )
 
