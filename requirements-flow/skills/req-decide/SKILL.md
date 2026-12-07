@@ -14,7 +14,21 @@ Run all commands from the repo root. Paths below are relative to the requirement
 
 1. Read the report in `reports/` and find the findings without a `decision:`. Each finding has a `path:`; if in doubt, run `sh tools/req.sh path <ID...>` again.
 2. Light findings: explain the four choices to the PR author (`merge`, `cancel`, `depend`, `accepted-difference`) with the consequence of each. Write the choice the author names into `decision:`. Do not choose for them. Any teammate can set `decision: vote` to move a light finding to the full path.
-3. Full findings: write `decisions/CONFLICT-<slug>/options.md` with options A, B, ... Each option lists facts only (affected requirements, quality issues) and an `affects:` line. No scores, no recommendation.
+3. Full findings: write `decisions/CONFLICT-<slug>/options.md` with options A, B, ... Each option lists facts only (affected requirements, quality issues). No scores, no recommendation. Use exactly this shape; `tally --start` reads the frontmatter and each section's `affects:` line, and the brackets are required:
+
+   ```markdown
+   ---
+   conflict: CONFLICT-<slug>
+   options: [A, B]
+   ---
+   ## A
+   affects: [REQ-x]
+   <facts about option A>
+
+   ## B
+   affects: [REQ-y]
+   <facts about option B>
+   ```
 4. Run `sh tools/req.sh tally CONFLICT-<slug> --start`. It assigns the facilitator and writes `facilitator.md`. Set the finding's `decision:` to `vote: CONFLICT-<slug>`.
 5. Explain the vote file. Each voter writes only their own `r1/<handle>.md` and commits it to the PR's own branch:
 

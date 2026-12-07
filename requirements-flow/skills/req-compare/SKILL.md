@@ -33,7 +33,7 @@ Run all commands from the repo root. Paths below are relative to the requirement
    - candidates: <IDs>
 
    ### F1 · duplicate | overlap | conflict | dependency
-   ids: <IDs>
+   ids: [<ID>, <ID>]
    <two-line explanation>
    path: light | full
    decision:

@@ -17,11 +17,11 @@ Look for these four categories only:
 
 Compare each changed requirement with the candidates. Do not report anything outside the four categories.
 
-Output only findings, in this form:
+Output only findings, in this form (the `ids:` list keeps its square brackets):
 
 ```
 F<n> · <category>
-ids: <ID>, <ID>
+ids: [<ID>, <ID>]
 <two lines: what the requirements say and why they fall in this category>
 ```
 
