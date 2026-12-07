@@ -86,6 +86,32 @@ class BuildTest(unittest.TestCase):
     def test_no_out_of_scope_section_when_empty(self):
         self.assertNotIn("## Out of scope", compile_release([R("REQ-pay-a")], [], X, "h", [RF(oos=())]))
 
+    def test_scalar_out_of_scope(self):
+        rf = RF()
+        rf.nodes[0].fields["out_of_scope"] = "shipment tracking"
+        out = compile_release([R("REQ-pay-a")], [], X, "h", [rf])
+        self.assertIn("\n- shipment tracking (RF-pay#N1)\n", out)
+        self.assertNotIn("- s (", out)
+
+    def test_same_item_in_two_nodes_gives_two_lines(self):
+        rf = RF()
+        rf.nodes.append(Node("N2", "T2", 5, {"out_of_scope": ["a item"]}))
+        out = compile_release([R("REQ-pay-a")], [], X, "h", [rf])
+        self.assertIn("- a item (RF-pay#N1)\n- a item (RF-pay#N2)\n- b item (RF-pay#N1)", out)
+
+    def test_missing_refine_file_fails(self):
+        errs = compile_errors([R("REQ-pay-a")], X, [])
+        self.assertTrue(any("names no refine file" in i.message for i in errs))
+
+    def test_missing_refine_node_fails(self):
+        errs = compile_errors([R("REQ-pay-a", refine="RF-pay#N9")], X, [RF()])
+        self.assertTrue(any("names no such node" in i.message for i in errs))
+
+    def test_malformed_or_empty_refine_fails(self):
+        for v in ("", "RF-pay", "nonsense"):
+            errs = compile_errors([R("REQ-pay-a", refine=v)], X, [RF()])
+            self.assertTrue(any("not a valid" in i.message for i in errs), v)
+
     def test_open_refine_blocks_compile(self):
         errs = compile_errors([R("REQ-pay-a")], X, [RF(status="open")])
         self.assertTrue(any("refine file RF-pay is not closed" in i.message for i in errs))

@@ -126,7 +126,7 @@ def parse_ref(value: str) -> Optional[Tuple[str, str]]:
     return (m.group(1), m.group(2)) if m else None
 
 
-def _list(v) -> List[str]:
+def list_value(v) -> List[str]:
     if isinstance(v, list):
         return [x for x in v if x]
     return split_list(v) if v else []
@@ -171,7 +171,7 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                 err("continues %s names no existing node" % _text(cont))
             elif not item:
                 err("continues_item is required with continues")
-            elif item not in _list(tnode.fields.get("out_of_scope")):
+            elif item not in list_value(tnode.fields.get("out_of_scope")):
                 err("continues_item '%s' is not in out_of_scope of %s" % (item, _text(cont)))
 
         unanswered = []
@@ -197,11 +197,11 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                     nerr("answered node needs source: suggestion or user")
                 if _text(f.get("by")) not in handles:
                     nerr("answered node needs by: <handle from team.md>")
-                if not any(_list(f.get(k)) for k in ("children", "reqs", "out_of_scope")) \
+                if not any(list_value(f.get(k)) for k in ("children", "reqs", "out_of_scope")) \
                         and not _text(f.get("no_requirement")):
                     nerr("answered node needs children, reqs, out_of_scope or no_requirement")
-            options = [o.strip() for o in _list(f.get("options"))]
-            for v in _list(f.get("recommended")):
+            options = [o.strip() for o in list_value(f.get("options"))]
+            for v in list_value(f.get("recommended")):
                 if v.strip() not in options:
                     nerr("recommended '%s' is not in options" % v)
             if answered and _text(f.get("source")) == "suggestion":
@@ -221,13 +221,13 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                     seen.add(cur)
                     pn = r.node(cur)
                     cur = _text(pn.fields.get("parent")) if pn else ""
-            for c in _list(f.get("children")):
+            for c in list_value(f.get("children")):
                 cn = r.node(c)
                 if cn is None:
                     nerr("child %s does not exist" % c)
                 elif _text(cn.fields.get("parent")) != n.nid:
                     nerr("child %s must have parent: %s" % (c, n.nid))
-            for rid in _list(f.get("reqs")):
+            for rid in list_value(f.get("reqs")):
                 q = req_by_id.get(rid)
                 if q is None:
                     nerr("requirement %s does not exist" % rid)
@@ -248,7 +248,7 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
             continue
         if node is None:
             issues.append(Issue("error", q.path, "refine %s names no such node" % q.refine))
-        elif q.id not in _list(node.fields.get("reqs")):
+        elif q.id not in list_value(node.fields.get("reqs")):
             issues.append(Issue("error", q.path, "node %s does not list %s in reqs" % (q.refine, q.id)))
         if q.status in _APPROVED and target.status != "closed":
             issues.append(Issue("error", q.path, "status %s needs %s to be closed" % (q.status, target.id)))

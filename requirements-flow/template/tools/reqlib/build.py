@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Dict, List
 
 from .checks import find_cycles, has_open_question
-from .refine import Refine, parse_ref
+from .refine import Refine, list_value, parse_ref
 from .model import Issue, Requirement, _join, list_items, parse_frontmatter, parse_sections, read_text
 from .votes import _options, read_result
 
@@ -29,8 +29,15 @@ def compile_errors(reqs: List[Requirement], release: str, refines: List[Refine])
             out.append(Issue("error", r.path, "unanswered open questions (unchecked '- [ ]')"))
         ref = parse_ref(r.refine)
         rf = rf_by_id.get(ref[0]) if ref else None
-        if rf is not None and rf.status != "closed":
-            out.append(Issue("error", r.path, "refine file %s is not closed" % rf.id))
+        if ref is None:
+            out.append(Issue("error", r.path, "refine '%s' is not a valid RF-<slug>#N<n> link" % r.refine))
+        elif rf is None:
+            out.append(Issue("error", r.path, "refine %s#%s names no refine file" % ref))
+        else:
+            if rf.node(ref[1]) is None:
+                out.append(Issue("error", r.path, "refine %s#%s names no such node" % ref))
+            if rf.status != "closed":
+                out.append(Issue("error", r.path, "refine file %s is not closed" % rf.id))
         for d in r.depends_on:
             dep = by_id.get(d)
             if dep is None or dep.status not in LIVE:
@@ -82,7 +89,7 @@ def compile_release(reqs: List[Requirement], results: List[dict], release: str, 
             linked.add(ref[0])
     oos = sorted({"- %s (%s#%s)" % (item, f.id, n.nid)
                   for f in refines if f.id in linked for n in f.nodes
-                  for item in (n.fields.get("out_of_scope") or [])})
+                  for item in list_value(n.fields.get("out_of_scope"))})
     if oos:
         blocks += ["## Out of scope", "\n".join(oos)]
     dec = ["- %s · winner %s · objections kept: %d" % (x["conflict"], x["winner"], x["objections_kept"])
