@@ -1,2 +1,11 @@
 # Replace @YOUR_TEAM with the GitHub team that owns the requirements. Everyone has an equal say.
 * @YOUR_TEAM
+/tools/req.sh @YOUR_TEAM
+/tools/req.py @YOUR_TEAM
+/tools/reqlib/ @YOUR_TEAM
+/.github/workflows/requirements.yml @YOUR_TEAM
+/.github/CODEOWNERS @YOUR_TEAM
+/.githooks/ @YOUR_TEAM
+/.claude/settings.json @YOUR_TEAM
+/AGENTS.md @YOUR_TEAM
+/CLAUDE.md @YOUR_TEAM

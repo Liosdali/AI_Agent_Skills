@@ -1,8 +1,10 @@
 {
   "permissions": {
     "deny": [
-      "Edit(tools/**)",
-      "Edit(.github/**)",
+      "Edit(tools/req.*)",
+      "Edit(tools/reqlib/**)",
+      "Edit(.github/workflows/requirements.yml)",
+      "Edit(.github/CODEOWNERS)",
       "Edit(.githooks/**)",
       "Edit(.claude/settings.json)",
       "Edit(**/decisions/*/result.md)",

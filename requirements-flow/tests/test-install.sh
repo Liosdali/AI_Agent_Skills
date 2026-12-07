@@ -37,6 +37,11 @@ expect_file tools/req.py "tools/req.py at root"
 expect_file team.md "team.md at root"
 expect_grep '"REQ_ROOT", "."' tools/req.py "REQ_ROOT left as ."
 expect_grep "lang: en" req.config "default language en"
+expect_grep 'Requirements root: `.`' AGENTS.md "AGENTS.md names root ."
+expect_grep '* @YOUR_TEAM' .github/CODEOWNERS "CODEOWNERS owns everything when root is ."
+expect_grep '/tools/reqlib/ @YOUR_TEAM' .github/CODEOWNERS "CODEOWNERS owns reqlib"
+expect_grep '*.md text eol=lf' .gitattributes "md LF rule for root ."
+expect_nogrep '* text=auto' .gitattributes "no repo-wide text rule"
 expect_has "Remaining steps:" "remaining steps printed"
 expect_has "@YOUR_TEAM" "owner reminder when none given"
 if [ "$(git -C "$P" config core.hooksPath)" = ".githooks" ]; then ok "core.hooksPath set"; else bad "core.hooksPath set"; fi
@@ -57,6 +62,19 @@ expect_file requirements/reqs/.gitkeep "reqs under req-root"
 expect_file tools/req.py "tools stay at root"
 expect_file AGENTS.md "AGENTS.md stays at root"
 expect_grep '"REQ_ROOT", "requirements"' tools/req.py "REQ_ROOT rewritten"
+expect_grep 'Requirements root: `requirements`' AGENTS.md "AGENTS.md names the root"
+expect_nogrep 'Requirements root: `.`' AGENTS.md "AGENTS.md root placeholder replaced"
+expect_grep '/requirements/ @YOUR_TEAM' .github/CODEOWNERS "CODEOWNERS owns the req-root"
+expect_nogrep '* @YOUR_TEAM' .github/CODEOWNERS "CODEOWNERS does not own the whole code repo"
+expect_grep '/tools/req.py @YOUR_TEAM' .github/CODEOWNERS "CODEOWNERS owns req.py"
+expect_grep 'requirements/**/*.md text eol=lf' .gitattributes "md LF rule limited to req-root"
+if grep -qxF '*.md text eol=lf' "$P/.gitattributes"; then bad "no repo-wide md rule" "$(cat "$P/.gitattributes")"; else ok "no repo-wide md rule"; fi
+printf '# keep\n' > "$P/keep.txt"
+if git -C "$P" check-attr eol -- keep.txt src/app.md | grep -q 'eol: lf'; then
+  bad "code files keep their line endings" "$(git -C "$P" check-attr eol -- keep.txt src/app.md)"
+else ok "code files keep their line endings"; fi
+if git -C "$P" check-attr eol -- requirements/reqs/pay/x.md tools/reqlib/model.py | grep -c 'eol: lf' | grep -q 2; then
+  ok "kit and requirement files are LF"; else bad "kit and requirement files are LF"; fi
 if [ -e "$P/team.md" ]; then bad "no team.md at root"; else ok "no team.md at root"; fi
 
 echo "=== existing files ==="

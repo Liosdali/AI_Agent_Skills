@@ -160,7 +160,11 @@ class CliTest(unittest.TestCase):
 
     def test_settings_json_is_valid_and_denies_tools(self):
         s = json.loads((TEMPLATE / ".claude/settings.json").read_text(encoding="utf-8"))
-        self.assertIn("Edit(tools/**)", s["permissions"]["deny"])
+        self.assertEqual(s["permissions"]["deny"], [
+            "Edit(tools/req.*)", "Edit(tools/reqlib/**)", "Edit(.github/workflows/requirements.yml)",
+            "Edit(.github/CODEOWNERS)", "Edit(.githooks/**)", "Edit(.claude/settings.json)",
+            "Edit(**/decisions/*/result.md)", "Edit(**/decisions/*/summary-*.md)", "Edit(**/releases/**)",
+            "Bash(*--no-verify*)", "PowerShell(*--no-verify*)"])  # narrow: code repos keep their own tools/
         self.assertIn("req.sh", s["hooks"]["PostToolUse"][0]["hooks"][0]["command"])
 
 

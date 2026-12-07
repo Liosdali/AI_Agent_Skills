@@ -147,7 +147,12 @@ for file in $(cd "$TEMPLATE" && find . -type f -not -path '*/__pycache__/*' | se
         replace_in_file "$dest" "s|\"REQ_ROOT\", \".\"|\"REQ_ROOT\", \"$(escape_sed "$REQ_ROOT")\"|" ;;
     req.config)
       replace_in_file "$dest" "s|^lang: en|lang: $LANG_CODE|" ;;
+    AGENTS.md)
+      [ "$REQ_ROOT" = "." ] ||
+        replace_in_file "$dest" 's|^Requirements root: `\.`|Requirements root: `'"$(escape_sed "$REQ_ROOT")"'`|' ;;
     .github/CODEOWNERS)
+      [ "$REQ_ROOT" = "." ] ||
+        replace_in_file "$dest" "s|^\* @YOUR_TEAM|/$(escape_sed "$REQ_ROOT")/ @YOUR_TEAM|"
       if [ -n "$OWNER" ]; then
         replace_in_file "$dest" "/^# Replace @YOUR_TEAM/d"
         replace_in_file "$dest" "s|@YOUR_TEAM|$(escape_sed "$OWNER")|g"
@@ -179,6 +184,13 @@ else
   copy_new CLAUDE.md
 fi
 
+# LF rules cover only the kit's files and the requirements folder, not the rest of a code repo.
+ATTR=$(mktemp) || fail "Could not create a temporary file."
+if [ "$REQ_ROOT" = "." ]; then
+  cp "$TEMPLATE/.gitattributes" "$ATTR"
+else
+  sed "s|^\*\.md |$(escape_sed "$REQ_ROOT")/**/*.md |" "$TEMPLATE/.gitattributes" > "$ATTR"
+fi || fail "Could not prepare .gitattributes."
 if [ -e "$ROOT/.gitattributes" ]; then
   changed=0
   while IFS= read -r line; do
@@ -186,15 +198,17 @@ if [ -e "$ROOT/.gitattributes" ]; then
       append_line "$ROOT/.gitattributes" "$line"
       changed=1
     fi
-  done < "$TEMPLATE/.gitattributes"
+  done < "$ATTR"
   if [ "$changed" -eq 1 ]; then
     UPDATED="$UPDATED  - .gitattributes (added missing lines)$NL"
   else
     KEPT="$KEPT  - .gitattributes$NL"
   fi
 else
-  copy_new .gitattributes
+  cp "$ATTR" "$ROOT/.gitattributes" || fail "Could not copy: .gitattributes"
+  ADDED="$ADDED  - .gitattributes$NL"
 fi
+rm -f "$ATTR"
 
 if ! grep -q 'req.sh' "$ROOT/.claude/settings.json"; then
   add_todo "Add the hooks and permissions sections from this file to the existing .claude/settings.json: $TEMPLATE/.claude/settings.json"

@@ -1,9 +1,13 @@
 # AGENTS.md
 
-This file is binding for all AI agents working in this requirements repo. People write and decide; agents draft, check and compare.
+This file is binding for all AI agents working with the requirements in this repo. People write and decide; agents draft, check and compare.
 
 ## This repo
 
+Requirements root: `.`
+
+- `<req-root>` in this file and in the requirements-flow skills means the folder on the line above, relative to the repo root (`.` is the repo root). Requirement data lives under it; `tools/`, `.githooks/`, `.github/` and `.claude/` stay at the repo root.
+- Run every command from the repo root.
 - Check: `sh tools/req.sh check`
 - Check in Windows PowerShell: `& "$env:ProgramFiles\Git\bin\sh.exe" tools/req.sh check`
 - Other commands (same prefix):
@@ -11,7 +15,8 @@ This file is binding for all AI agents working in this requirements repo. People
   - `sh tools/req.sh path <ID...>`
   - `sh tools/req.sh tally <CONFLICT> --start|--status|--close`
   - `sh tools/req.sh compile --release <X>`
-- Language and vague-word lists: `req.config`, `smells-en.txt`, `smells-tr.txt`. Team and facilitator order: `team.md`. Terms: `glossary.md`.
+- `compare-hash`, `check --base` and `compile` refuse to run while `<req-root>/reqs` has uncommitted changes. Commit requirement changes first.
+- Language and vague-word lists: `<req-root>/req.config`, `<req-root>/smells-en.txt`, `<req-root>/smells-tr.txt`. Team and facilitator order: `<req-root>/team.md`. Terms: `<req-root>/glossary.md`.
 
 ## Core rules
 
@@ -43,21 +48,22 @@ This file is binding for all AI agents working in this requirements repo. People
 
 | # | Stage | Who | Exit condition |
 |---|---|---|---|
-| 1 | Intake: raw input copied verbatim into `inbox/` | Person | File committed |
+| 1 | Intake: raw input copied verbatim into `<req-root>/inbox/` | Person | File committed |
 | 2 | Triage + write (`req-write`): each inbox line classed need / constraint / bug / task; needs and constraints become requirements; the inbox line gets an appended marker `→ REQ-x` or `→ skip: <reason>` | Agent | Every inbox item marked (commits only warn; the PR check fails) |
 | 3 | Clarify: open questions go to their owner; unanswered ones become recorded assumptions | People | No unchecked open question on approved requirements |
 | 4 | Self-check (`req-check`): script checks; agent reviews against ISO 29148 (necessary, singular, unambiguous, verifiable) and within-set duplicates/contradictions | Script + agent | Script clean |
-| 5 | Compare (`req-compare`): agent compares the PR's requirements with `main` and open PRs; writes `reports/<branch>.md` | Agent, CI verifies | Report present and fresh |
+| 5 | Compare (`req-compare`): agent compares the PR's requirements with `main` and open PRs; writes `<req-root>/reports/<branch>.md` | Agent, CI verifies | Report present and fresh |
 | 6 | Settle + approve (`req-decide`): every finding gets a decision | People, script gates | All findings decided, one teammate approves the PR |
-| 7 | Compile + baseline (`req-compile`): `releases/<release>.md`, then tag `req/<release>` | Script | Compile passes |
+| 7 | Compile + baseline (`req-compile`): `<req-root>/releases/<release>.md`, then tag `req/<release>` | Script | Compile passes |
 | ↺ | Change: a baselined requirement changes only through a new requirement with `supersedes:`; the old one becomes `superseded`; restart at stage 4 | Agent + people | New release file lists the change |
 
 ## Requirement files
 
-- Start from `templates/requirement.md`. One requirement per file: `reqs/<area>/REQ-<area>-<slug>.md`.
+- Start from `<req-root>/templates/requirement.md`. One requirement per file: `<req-root>/reqs/<area>/REQ-<area>-<slug>.md`.
 - Frontmatter is `key: value`, inline lists `[a, b]` and `#` comments (a space before `#`). Nothing else.
 - Statement: one sentence in one EARS pattern (When, While, If ... then, Where, or plain "The system shall"). Turkish repos use the Turkish forms listed in the template.
 - Files are never deleted: set `cancelled` or `superseded`.
+- A requirement released in the latest `req/<X>` tag (not draft, `release` X or earlier) is frozen: only `status` and `review_by` may change.
 
 ## Conflicts and votes
 
@@ -65,7 +71,7 @@ This file is binding for all AI agents working in this requirements repo. People
 - Full path folder:
 
 ```
-decisions/CONFLICT-<slug>/
+<req-root>/decisions/CONFLICT-<slug>/
   options.md          agent: options A, B, ... with facts, no scores
   facilitator.md      script: assigned facilitator
   r1/<handle>.md      round 1 votes
@@ -76,17 +82,18 @@ decisions/CONFLICT-<slug>/
 
 - Vote file: frontmatter `voter: <handle>` and `round: <n>`, then one `## <option>` section per option with `grade: 0-5`. Grades: 5 full support, 4 support, 3 can accept, 2 concern (needs `reason:`), 1 objection (needs `consequence:`, `evidence:`, `alternative:`), 0 abstain.
 - Each person writes only their own vote file, on the PR's branch.
+- The PR check recomputes `result.md` from the committed votes; a hand-written or edited result fails.
 - After a `tied` result, the facilitator starts a new conflict folder (for example `CONFLICT-<slug>-2`) with a merged option and points the finding's decision to it.
 
 ## Never
 
 - Never commit or push without asking the user.
-- Never edit generated files: `result.md`, `summary-*.md`, `releases/**`.
-- Never edit `tools/**`, `.github/**`, `.githooks/**` or `.claude/settings.json`.
+- Never edit generated files: `result.md`, `summary-*.md`, `<req-root>/releases/**`.
+- Never edit the kit's files: `tools/req.sh`, `tools/req.py`, `tools/reqlib/**`, `.github/workflows/requirements.yml`, `.github/CODEOWNERS`, `.githooks/**` or `.claude/settings.json`.
 - Never use `--no-verify`.
 - Never invent answers to open questions. Ask the owner, or record an assumption only when the user says so.
 - Never assign grades or vote for anyone. Never write another person's vote file.
-- Never edit `inbox/` text. Only append the `→ REQ-x` or `→ skip: <reason>` marker.
+- Never edit `<req-root>/inbox/` text. Only append the `→ REQ-x` or `→ skip: <reason>` marker.
 - Never change `req.config`, `team.md`, `glossary.md` or the smell lists without asking the user.
 
 ## If the check fails

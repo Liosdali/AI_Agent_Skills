@@ -22,9 +22,10 @@ People write and decide. AI agents draft, check and compare. Scripts gate: the s
 | Protection | File | Effect |
 |---|---|---|
 | Rules | `AGENTS.md`, `CLAUDE.md` | The team and AI learn the rules here. Following them is not guaranteed. |
-| Immediate warning | `.claude/settings.json` | Claude Code runs the check after every edit. It blocks edits to the tools, CI files and generated files. |
-| Commit block | `.githooks/pre-commit` | A failing check cannot be committed. It can be skipped with `--no-verify`. |
-| Merge block | `.github/workflows/requirements.yml`, `.github/CODEOWNERS` | A PR with a failing check, a stale report or an undecided finding cannot be merged. Every team member owns every path, so one teammate's approval merges. |
+| Immediate warning | `.claude/settings.json` | Claude Code runs the check after every edit. It blocks edits to the kit's own files only (`tools/req.*`, `tools/reqlib/**`, `.github/workflows/requirements.yml`, `.github/CODEOWNERS`, `.githooks/**`, `.claude/settings.json`) and to generated files (`result.md`, `summary-*.md`, `releases/**`), so the rest of a code repo stays editable. |
+| Commit block | `.githooks/pre-commit` | A failing check cannot be committed. It can be skipped with `--no-verify`. Unmarked inbox items only warn here, so raw intake can be committed. |
+| Merge block | `.github/workflows/requirements.yml`, `.github/CODEOWNERS` | A PR with a failing check, a stale report, an undecided finding or a `result.md` that does not match the committed votes cannot be merged. The team owns the requirements root (`*` in a dedicated repo, `/<req-root>/` in a code repo) and the kit's files, so one teammate's approval merges them; other code keeps its own owners. |
+| Line endings | `.gitattributes` | LF only for the kit's scripts, the hook and the Markdown under the requirements root; other files keep the repo's own rules. |
 
 ## Requirements
 
