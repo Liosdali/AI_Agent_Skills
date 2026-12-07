@@ -69,6 +69,10 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(_value(' "a # b"  # c'), "a # b")
         self.assertEqual(_value(' ""'), "")
 
+    def test_first_list_item_may_be_quoted(self):
+        self.assertEqual(_value(' ["a # b", c]'), ["a # b", "c"])
+        self.assertEqual(_value(' [ "x, y" , z]  # c'), ["x, y", "z"])
+
     def test_split_list(self):
         self.assertEqual(split_list('card, "bank, transfer" ,'), ["card", "bank, transfer"])
 

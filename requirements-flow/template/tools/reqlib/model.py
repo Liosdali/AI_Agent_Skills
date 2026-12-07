@@ -38,6 +38,7 @@ def _unquoted_positions(raw: str, in_list: bool):
     # shortcut: no escape for '"' inside quotes; add one if a team needs it
     quoted = False
     at_start = True
+    first = True  # no non-space char seen yet; a leading '[' opens the first item
     for i, ch in enumerate(raw):
         if quoted:
             quoted = ch != '"'
@@ -45,11 +46,14 @@ def _unquoted_positions(raw: str, in_list: bool):
         if ch == '"' and at_start:
             quoted = True
             at_start = False
+            first = False
             continue
-        if ch == "," and in_list:
+        if in_list and (ch == "," or (ch == "[" and first)):
             at_start = True
         elif not ch.isspace():
             at_start = False
+        if not ch.isspace():
+            first = False
         yield i, ch
 
 
