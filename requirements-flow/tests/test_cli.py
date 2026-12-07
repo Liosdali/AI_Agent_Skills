@@ -78,7 +78,8 @@ class CliTest(unittest.TestCase):
         bindir = Path(tempfile.mkdtemp(prefix="reqflow-bin-"))
         for name, body in (("python3", "exit 9009\n"), ("python", 'exec "%s" "$@"\n' % Path(sys.executable).as_posix())):
             p = bindir / name
-            p.write_text("#!/bin/sh\n" + body, encoding="utf-8", newline="\n")
+            with open(str(p), "w", encoding="utf-8", newline="\n") as fh:  # write_text(newline=) is 3.10+
+                fh.write("#!/bin/sh\n" + body)
             p.chmod(p.stat().st_mode | stat.S_IEXEC)
         env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ["PATH"])
         code, out, err = _run([sh, "tools/req.sh", "check"], repo, env)

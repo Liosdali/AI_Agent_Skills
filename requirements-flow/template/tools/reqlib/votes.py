@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .gitutil import last_commit_email
+from .gitutil import git, last_commit_email
 from .model import (ParseError, _join, _value, load_requirements, load_team, parse_frontmatter,
                     parse_sections, read_text)
 
@@ -141,7 +141,8 @@ def _options(folder: Path) -> Tuple[List[str], Dict[str, List[str]]]:
 
 
 def _write(path: Path, text: str) -> None:
-    path.write_text(text, encoding="utf-8", newline="\n")
+    with open(str(path), "w", encoding="utf-8", newline="\n") as fh:  # write_text(newline=) is 3.10+
+        fh.write(text)
 
 
 def start(repo: Path, req_root: str, conflict: str, today: date) -> str:
@@ -214,8 +215,11 @@ def tally(repo: Path, req_root: str, conflict: str, close: bool, today: date) ->
             errs = validate_vote(v, f.stem, rnd, opts, electorate)
         except ParseError as e:
             errs = [str(e)]
-        if close and not errs and last_commit_email(repo, where) != emails.get(v.voter):
-            errs.append("vote is not committed with %s's team.md email" % v.voter)
+        if close and not errs:
+            if git(repo, "status", "--porcelain", "--", where).strip():
+                errs.append("%s's vote has uncommitted changes; commit or discard them" % v.voter)
+            elif last_commit_email(repo, where) != emails.get(v.voter):
+                errs.append("vote is not committed with %s's team.md email" % v.voter)
         errors += ["%s: %s" % (where, m) for m in errs]
         if not errs:
             votes[v.voter] = v

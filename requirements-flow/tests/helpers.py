@@ -68,7 +68,8 @@ def git(repo: Path, *args: str, email: str | None = None) -> str:
 def write(repo: Path, rel: str, text: str) -> None:
     p = Path(repo) / rel
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8", newline="\n")
+    with open(str(p), "w", encoding="utf-8", newline="\n") as fh:  # write_text(newline=) is 3.10+
+        fh.write(text)
 
 
 def make_repo(files: dict, email: str = "ayse@x.invalid") -> Path:

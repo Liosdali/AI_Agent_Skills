@@ -158,9 +158,8 @@ class TallyTest(unittest.TestCase):
 
     def test_rejected_objection_downgraded(self):
         self.start()
-        fac = Path(self.repo) / DIR / "facilitator.md"
-        fac.write_text(fac.read_text(encoding="utf-8").replace("rejected: []", "rejected: [zeynep:A]"),
-                       encoding="utf-8", newline="\n")
+        write(self.repo, DIR + "/facilitator.md",
+              read(self.repo, "facilitator.md").replace("rejected: []", "rejected: [zeynep:A]"))
         vote(self.repo, "ayse", 1, A=5, B=3)
         vote(self.repo, "mehmet", 1, A=5, B=3)
         vote(self.repo, "zeynep", 1, A=OBJ, B=3)
@@ -188,6 +187,15 @@ class TallyTest(unittest.TestCase):
         vote(self.repo, "zeynep", 1, A=5, B=3)
         write(self.repo, DIR + "/r1/mehmet.md", "---\nvoter: mehmet\nround: 1\n---\n## A\ngrade: 5\n## B\ngrade: 3\n")
         self.assertTrue(any("mehmet" in e for e in tally(self.repo, ".", C, True, D3)["errors"]))
+
+    def test_locally_edited_vote_rejected_on_close(self):
+        self.start()
+        for h in HANDLES:
+            vote(self.repo, h, 1, A=5, B=3)
+        write(self.repo, DIR + "/r1/mehmet.md", "---\nvoter: mehmet\nround: 1\n---\n## A\ngrade: 3\n## B\ngrade: 5\n")
+        r = tally(self.repo, ".", C, True, D3)
+        self.assertTrue(any("mehmet" in e and "uncommitted" in e for e in r["errors"]), r["errors"])
+        self.assertIsNone(read_result(self.repo, ".", C))
 
     def test_tied_result(self):
         self.start()
