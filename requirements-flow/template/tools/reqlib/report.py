@@ -13,6 +13,9 @@ _HEADING = re.compile(r"^### (F\d+) · (duplicate|overlap|conflict|dependency)$"
 _VOTE = re.compile(r"^vote: CONFLICT-[a-z0-9]+(-[a-z0-9]+)*$")
 
 
+_LIGHT = ("merge", "cancel", "depend", "accepted-difference")
+
+
 def set_hash(files: Dict[str, bytes]) -> str:
     h = hashlib.sha256()
     for p in sorted(files):
@@ -102,8 +105,13 @@ def check_decision(f: Finding, path: str) -> Optional[str]:
     """Return an error message, or None if the decision is valid for the path."""
     if not f.decision:
         return "%s: decision is empty" % f.fid
-    if path == "full" and not _VOTE.match(f.decision):
+    if _VOTE.match(f.decision):
+        return None
+    if path == "full":
         return "%s: full-path finding needs 'vote: CONFLICT-<slug>'" % f.fid
+    if f.decision not in _LIGHT:
+        return "%s: invalid decision '%s'; allowed: %s, vote: CONFLICT-<slug>" % (
+            f.fid, f.decision, ", ".join(_LIGHT))
     return None
 
 

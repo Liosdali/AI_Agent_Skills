@@ -123,6 +123,11 @@ class PrTests(unittest.TestCase):
         self.commit(self.good_report(finding(["REQ-pay-a"], "light", "")))
         self.assertTrue(any("decision" in i.message for i in self.pr()))
 
+    def test_pr_bogus_light_decision(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.commit(self.good_report(finding(["REQ-pay-a"], "light", "banana")))
+        self.assertTrue(any("allowed: merge" in i.message for i in self.pr()))
+
     def test_pr_missing_base_ref(self):
         self.assertIn("fetch-depth: 0", self.pr("origin/nope")[0].message)
 
