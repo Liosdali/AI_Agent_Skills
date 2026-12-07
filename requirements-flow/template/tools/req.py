@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parent.parent
 RELEASE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")  # also keeps the output path inside releases/
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from reqlib.baseline import check_baseline  # noqa: E402
+from reqlib.baseline import check_baseline, check_refine_baseline  # noqa: E402
 from reqlib.build import compile_errors, compile_release, load_results  # noqa: E402
 from reqlib.checks import check_inbox, check_requirements  # noqa: E402
 from reqlib.gitutil import GitError, dirty, read_tree  # noqa: E402
@@ -43,6 +43,7 @@ def cmd_check(args) -> int:
                                      load_smells(REPO, REQ_ROOT, lang), lang, REQ_ROOT)
         refines, refine_issues = load_refines(REPO, REQ_ROOT)
         issues += refine_issues + check_refines(refines, reqs, team)
+        issues += check_refine_baseline(REPO, REQ_ROOT, refines)
     except ParseError as e:  # team.md, glossary.md, req.config or a smell list; message starts with the file
         where, _, msg = str(e).partition(": ")
         issues.append(Issue("error", where, msg))

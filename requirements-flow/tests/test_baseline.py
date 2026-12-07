@@ -3,9 +3,10 @@ from __future__ import annotations
 import unittest
 
 from helpers import base_files, git, make_repo, req_text, write
-from reqlib.baseline import check_baseline
+from reqlib.baseline import check_baseline, check_refine_baseline
 from reqlib.gitutil import changed_files, latest_baseline_tag
 from reqlib.model import load_requirements
+from reqlib.refine import load_refines
 from reqlib.report import _baseline_ids, finding_path
 
 PATH = "reqs/pay/REQ-pay-a.md"
@@ -95,6 +96,42 @@ class BaselineTests(unittest.TestCase):
         commit(repo)
         self.assertEqual(changed_files(repo, "main", "reqs"),
                          (["reqs/pay/REQ-pay-new.md"], ["reqs/pay/REQ-pay-old.md"]))
+
+
+class RefineBaselineTests(unittest.TestCase):
+    def check(self, repo):
+        return check_refine_baseline(repo, ".", load_refines(repo, ".")[0])
+
+    def test_unchanged_ok(self):
+        self.assertEqual(self.check(tagged_repo()), [])
+
+    def test_no_tag_ok(self):
+        repo = make_repo({**base_files(), PATH: req_text(id="REQ-pay-a")})
+        self.assertEqual(self.check(repo), [])
+
+    def test_edited_node_rejected(self):
+        repo = tagged_repo()
+        text = (repo / "refine/pay.md").read_text(encoding="utf-8")
+        write(repo, "refine/pay.md", text.replace("What limits", "What caps"))
+        commit(repo)
+        issues = self.check(repo)
+        self.assertEqual([i.message for i in issues],
+                         ["refine file linked from a baselined requirement changed (baseline req/2026-S50)"])
+        self.assertEqual(issues[0].where, "refine/pay.md")
+
+    def test_deleted_rejected(self):
+        repo = tagged_repo()
+        git(repo, "rm", "refine/pay.md")
+        commit(repo)
+        self.assertEqual([i.message for i in self.check(repo)],
+                         ["refine file linked from a baselined requirement deleted (baseline req/2026-S50)"])
+
+    def test_draft_linked_refine_editable(self):
+        repo = tagged_repo(text=req_text(id="REQ-pay-a", release="2026-S50"))
+        text = (repo / "refine/pay.md").read_text(encoding="utf-8")
+        write(repo, "refine/pay.md", text.replace("What limits", "What caps"))
+        commit(repo)
+        self.assertEqual(self.check(repo), [])
 
 
 if __name__ == "__main__":
