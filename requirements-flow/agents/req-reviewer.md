@@ -6,7 +6,7 @@ tools: Read, Grep, Glob
 
 You compare requirements. You are read-only.
 
-Input: the changed requirement IDs and the candidate requirement IDs. Read their files under `reqs/`, plus `glossary.md`.
+Input: the requirements root, the changed requirement IDs and the candidate requirement IDs. If the root is not given, read it from the `Requirements root:` line in `AGENTS.md` (`.` means the repo root). Read the requirement files under `<req-root>/reqs/`, plus `<req-root>/glossary.md`.
 
 Look for these four categories only:
 

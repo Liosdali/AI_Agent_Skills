@@ -8,7 +8,7 @@ argument-hint: "[requirement IDs or area]"
 
 Scope: $ARGUMENTS (default: the requirements changed on this branch)
 
-Run all commands from the repo root.
+Run all commands from the repo root. Read the `Requirements root:` line in `AGENTS.md`; `<req-root>` below is that folder (`.` means the repo root).
 
 ## Steps
 
@@ -16,7 +16,7 @@ Run all commands from the repo root.
 2. Review each requirement in scope against four questions and note failures with the ID and a one-line reason:
    - Necessary: does it state something the team needs, or only restate another requirement?
    - Singular: one behaviour in one sentence, no "and" joining two shall-clauses?
-   - Unambiguous: no vague words, terms match `glossary.md`?
+   - Unambiguous: no vague words, terms match `<req-root>/glossary.md`?
    - Verifiable: can the acceptance criteria be tested as written?
 3. Look for duplicates and contradictions within the same author's set. Cross-person comparison is `req-compare`, not this skill.
 4. List the unchecked open questions, grouped by owner.

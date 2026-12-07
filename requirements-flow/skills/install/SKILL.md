@@ -27,7 +27,7 @@ The kit files are in this folder: `${CLAUDE_PLUGIN_ROOT}`
    ```
 
    If Windows PowerShell does not recognize `sh`, use the PowerShell command in `README.md`.
-6. Tell the user the "Remaining steps" list from the command's output. Remind them to fill in `team.md` (one line per person, in facilitator order) and to run `sh tools/req.sh check` once.
+6. Tell the user the "Remaining steps" list from the command's output. Remind them to fill in `<req-root>/team.md` (one line per person, in facilitator order; `AGENTS.md` names the root on its `Requirements root:` line) and to run `sh tools/req.sh check` once.
 
 ## Do not
 

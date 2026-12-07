@@ -8,13 +8,13 @@ argument-hint: "[finding or CONFLICT-slug]"
 
 Target: $ARGUMENTS
 
-Run all commands from the repo root. Paths below are relative to the requirements root.
+Run all commands from the repo root. Read the `Requirements root:` line in `AGENTS.md`; `<req-root>` below is that folder (`.` means the repo root).
 
 ## Steps
 
-1. Read the report in `reports/` and find the findings without a `decision:`. Each finding has a `path:`; if in doubt, run `sh tools/req.sh path <ID...>` again.
-2. Light findings: explain the four choices to the PR author (`merge`, `cancel`, `depend`, `accepted-difference`) with the consequence of each. Write the choice the author names into `decision:`. Do not choose for them. Any teammate can set `decision: vote` to move a light finding to the full path.
-3. Full findings: write `decisions/CONFLICT-<slug>/options.md` with options A, B, ... Each option lists facts only (affected requirements, quality issues). No scores, no recommendation. Use exactly this shape; `tally --start` reads the frontmatter and each section's `affects:` line, and the brackets are required:
+1. Read the report in `<req-root>/reports/` and find the findings without a `decision:`. Each finding has a `path:`; if in doubt, run `sh tools/req.sh path <ID...>` again.
+2. Light findings: explain the four choices to the PR author (`merge`, `cancel`, `depend`, `accepted-difference`) with the consequence of each. Write the choice the author names into `decision:`. Do not choose for them. Any teammate can move a light finding to the full path: write its `options.md` (step 3), then set `decision: vote: CONFLICT-<slug>`.
+3. Full findings: write `<req-root>/decisions/CONFLICT-<slug>/options.md` with options A, B, ... Each option lists facts only (affected requirements, quality issues). No scores, no recommendation. Use exactly this shape; `tally --start` reads the frontmatter and each section's `affects:` line, and the brackets are required:
 
    ```markdown
    ---
@@ -29,8 +29,8 @@ Run all commands from the repo root. Paths below are relative to the requirement
    affects: [REQ-y]
    <facts about option B>
    ```
-4. Run `sh tools/req.sh tally CONFLICT-<slug> --start`. It assigns the facilitator and writes `facilitator.md`. Set the finding's `decision:` to `vote: CONFLICT-<slug>`.
-5. Explain the vote file. Each voter writes only their own `r1/<handle>.md` and commits it to the PR's own branch:
+4. Run `sh tools/req.sh tally CONFLICT-<slug> --start`. It assigns the facilitator and writes `facilitator.md`; the electorate is `team.md` at this moment. Once `options.md` exists, set the finding's decision to `decision: vote: CONFLICT-<slug>`.
+5. Explain the vote file. Each voter writes only their own `<req-root>/decisions/CONFLICT-<slug>/r1/<handle>.md` and commits it to the PR's own branch with their `team.md` email:
 
    ```markdown
    ---
@@ -47,15 +47,15 @@ Run all commands from the repo root. Paths below are relative to the requirement
    ```
 
    Grades: 5 full support, 4 support, 3 can accept, 2 concern (needs `reason:`), 1 objection (needs `consequence:`, `evidence:`, `alternative:`), 0 abstain. A grade 1 missing a field counts as 2.
-6. On request, run `sh tools/req.sh tally CONFLICT-<slug> --status` and show it. Only the facilitator closes a round: on request, run `sh tools/req.sh tally CONFLICT-<slug> --close` and show `result.md` or `summary-r1.md`.
+6. On request, run `sh tools/req.sh tally CONFLICT-<slug> --status` and show it. Only the facilitator closes a round. Before `--close`, the facilitator records each objection they reject in `facilitator.md` as `rejected: [<handle>:<option>, ...]`; a rejected objection counts as grade 2. On request, run `sh tools/req.sh tally CONFLICT-<slug> --close` and show `result.md` or `summary-r1.md`.
 7. After a `tied` result, the facilitator starts a new conflict folder (for example `CONFLICT-<slug>-2`) with a merged option. Help write its `options.md`, run `--start` for it and point the finding's decision to it.
-8. Run `sh tools/req.sh check --base origin/main` and report the result.
+8. Run `sh tools/req.sh check --base origin/main` and report the result. The check recomputes `result.md` from the committed votes and `facilitator.md`; a result that does not match fails.
 
 ## Do not
 
 - Write a vote or a grade for anyone, or write another person's vote file.
 - Reject an objection yourself. The facilitator judges it; you may give a hint if asked.
-- Edit `result.md`, `summary-*.md` or `releases/**`.
+- Edit `result.md`, `summary-*.md` or `<req-root>/releases/**`.
 - Invent facts in `options.md`.
 - Commit or push without asking the user.
 

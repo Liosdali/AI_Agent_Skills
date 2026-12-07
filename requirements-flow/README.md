@@ -80,11 +80,11 @@ The script never overwrites an existing file, and it does not commit or push. It
 
 ## Decision rules
 
-- **Which path:** `sh tools/req.sh path <ID...>` says `full` if any involved requirement is in the latest baseline tag, is `in-progress` or `done`, or has dependents. Otherwise it is `light`.
-- **Light path:** The PR author writes `decision:` as `merge`, `cancel`, `depend` or `accepted-difference`. The team's lazy-consensus window (72 hours for objections) is a team rule that CI does not enforce. Any teammate can set `decision: vote` to move the finding to the full path.
-- **Full path:** The agent writes `decisions/CONFLICT-<slug>/options.md` with facts and no scores. `tally --start` assigns a facilitator: the next handle in `team.md` after the previous conflict's facilitator, skipping authors of the involved requirements. Each person writes only their own vote file on the PR's branch. People added to `team.md` after `options.md` do not vote.
+- **Which path:** `sh tools/req.sh path <ID...>` says `full` if any involved requirement is released in the latest baseline tag `req/<X>` (not draft, `release` X or earlier), is `in-progress` or `done`, or has dependents. Otherwise it is `light`.
+- **Light path:** The PR author writes `decision:` as `merge`, `cancel`, `depend` or `accepted-difference`. The team's lazy-consensus window (72 hours for objections) is a team rule that CI does not enforce. Any teammate can move the finding to the full path: write its `options.md`, then set `decision: vote: CONFLICT-<slug>`.
+- **Full path:** The agent writes `decisions/CONFLICT-<slug>/options.md` with facts and no scores. `tally --start` assigns a facilitator: the next handle in `team.md` after the previous conflict's facilitator, skipping authors of the involved requirements. Each person writes only their own vote file on the PR's branch. The electorate is fixed at `tally --start`: people added to `team.md` later do not vote in that conflict.
 - **Grades:** 5 full support, 4 support, 3 can accept, 2 concern (needs `reason:`), 1 objection (needs `consequence:`, `evidence:`, `alternative:`), 0 abstain. An incomplete objection counts as 2.
-- **Closing a round:** At least two thirds of the team must have voted. The facilitator runs `tally --close` after quorum and two business days, or as soon as everyone has voted. Non-voters are left out, not counted as 3.
+- **Closing a round:** At least two thirds of the team must have voted. The facilitator runs `tally --close` after quorum and two business days, or as soon as everyone has voted. Before closing, the facilitator records rejected objections in `facilitator.md` as `rejected: [<handle>:<option>]`. The PR check recomputes `result.md` from the committed votes; a hand-written or edited result fails. Non-voters are left out, not counted as 3.
 - **Winner:** Majority Judgment: the highest median grade wins (lower median for an even count; ties are broken by removing one median grade from each tied option and repeating). Abstentions are not counted. In round 1, options with a valid objection are out. If none is left, round 2 opens and objections no longer block.
 - **A tie that cannot be broken** gives `result: tied`. The facilitator starts a new conflict folder (for example `CONFLICT-<slug>-2`) with a merged option and points the finding's decision to it.
 - **Objections that were kept** are recorded in `result.md`. The winning requirements get `review_by: <next release>` and appear in that release's "Revisit" section.
@@ -99,6 +99,7 @@ The script never overwrites an existing file, and it does not commit or push. It
 | Base ref missing | Run `git fetch origin`, or give the right ref with `--base`. In CI the checkout needs full history (`fetch-depth: 0`). |
 | `... is not a Git repository` | Run `git init` in the folder. |
 | A commit is blocked | Fix the error in the output. Do not use `--no-verify`. |
+| `commit requirement changes first` | `compare-hash`, `check --base` and `compile` read Git, so they refuse to run while the requirements folder has uncommitted changes. Commit them, then run the command again. |
 | A vote is rejected | The voter must be in `team.md` and the last commit touching the file must use that person's git email. |
 | Claude Code cannot edit a protected file | This is expected. Make the change by hand. |
 
