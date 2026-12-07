@@ -19,7 +19,6 @@ The system shall take card payments through Stripe.
 
 ## Rationale
 
-
 ## Acceptance criteria
 - [AC1] Given a valid card, when the user pays an order, then the charge is created through the Stripe API. (test: integration)
 - [AC2] Given a charge in Stripe, when the order is read, then it holds the Stripe charge ID. (test: integration)

@@ -71,6 +71,10 @@ class SampleTest(unittest.TestCase):
         self.assertGreaterEqual(max(_depth(tree, n.nid) for n in tree.nodes), 3)
         self.assertTrue(any(n.fields.get("out_of_scope") for n in tree.nodes))
         self.assertTrue(any(q._s("type") == "constraint" for q in reqs))
+        approved = [q for q in reqs if q.status == "approved"]  # exercises: needs a release and a closed tree
+        self.assertTrue(approved and all(q.release for q in approved))
+        decl = next(q for q in reqs if q.id == "REQ-checkout-card-declined")
+        self.assertEqual(decl.depends_on, ["REQ-checkout-card-provider"])
         leaves = [n for n in tree.nodes if n.fields.get("reqs")]
         self.assertEqual(sorted(i for n in leaves for i in list_value(n.fields["reqs"])),
                          sorted(q.id for q in reqs))

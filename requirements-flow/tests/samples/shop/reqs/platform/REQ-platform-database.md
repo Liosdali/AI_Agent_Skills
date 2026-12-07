@@ -3,10 +3,10 @@ id: REQ-platform-database
 title: Orders in PostgreSQL 16
 area: platform
 type: constraint
-status: draft
+status: approved
 size: S
 author: ayse
-release:
+release: 2026-S50
 screen:
 refine: RF-shop#N10
 depends_on: []
@@ -18,7 +18,6 @@ review_by:
 The system shall store orders in PostgreSQL 16.
 
 ## Rationale
-
 
 ## Acceptance criteria
 - [AC1] Given a new order, when it is saved, then a row exists in the orders table of a PostgreSQL 16 database. (test: integration)

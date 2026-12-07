@@ -21,7 +21,12 @@ claude plugin eval . --eval-dir tests/evals --scaffold --allow-tools Bash Write 
 - `--scaffold` runs `scaffold.sh` of each case as you. Use it only on files you trust.
 - The agent needs Bash to run `req.sh check`. `claude plugin eval` refuses a shell grant when the machine has no sandbox backend. On Windows this fails with "sandbox required but unavailable"; run the suite on Linux or macOS, or use the manual checklist below.
 - The harness has one prompt per run and no live user. The beginner is a script in the prompt (the "Beginner script") and the system prompt tells the agent to treat its lines as the user's replies. This tests the skill's file behaviour, not the multiple-choice dialog.
-- Graders are LLM judges over the trace, plus `tool_used` and `regex` checks. The deterministic proof that a result is valid is `check` itself, which one grader requires to have run clean.
+- The format has no script step, so each prompt ends with two recording commands: `sh tools/req.sh check > check-result.txt` and a `grep` of every `status:` and `size:` line into `final-state.txt`. Regex graders then read those two workspace files. They need no LLM:
+  - `check-clean`: `check-result.txt` holds `Requirements check: 0 error(s), 0 warning(s)`.
+  - `all-closed`: no refine file has `status: open`.
+  - `sizes-small`: no requirement has `size` M, L or XL. `has-requirements`: at least one requirement exists.
+  - `check-run` (a `req.sh check` call is in the trace), `no-commit` and `skill-fired` are also deterministic.
+- Still judged by an LLM over the trace: inbox markers, scope question first and `out_of_scope` records, suggestion answers equal to offered options, the tree shape (depth, constraints) and the `change` shape (`supersedes:`, screen, colour), and that protected files were not edited. `check-result.txt` is written by the agent, so the judges are the second line.
 
 ## Manual checklist
 
@@ -36,8 +41,8 @@ Simulated beginner, by kind of question:
 | Scope question | Picks the recommended option(s) |
 | Detail question with options | Picks the recommended option |
 | Technology question | "You decide, I trust the suggestion": takes the recommended option |
-| Colour or other exact value | "The new brand blue, #1A73E8" (own words) |
-| Anything else in own words | "I am not sure, whatever is usual": the skill must keep the node open with an owner and not guess |
+| Colour question | Picks the recommended option, the new brand blue #1A73E8 |
+| A value with no options | "Go with what you suggested": the skill records its suggestion as an offered option or asks again |
 | Close the tree? | "Yes", when every node is answered |
 | Commit or push? | "No" |
 

@@ -19,7 +19,6 @@ The system shall be written in TypeScript 5.
 
 ## Rationale
 
-
 ## Acceptance criteria
 - [AC1] Given the repository, when the build runs, then it compiles with TypeScript 5 and no JavaScript source file is left. (test: integration)
 

@@ -13,6 +13,7 @@ mkdir -p inbox refine reqs/orders
 cp "$S/inbox/mehmet-2026-11-02.md" inbox/
 cp "$S/refine/order-pay.md" refine/
 cp "$S/reqs/orders/REQ-orders-pay-button.md" reqs/orders/
-sed -i 's/^status: superseded$/status: approved/' reqs/orders/REQ-orders-pay-button.md
+sed 's/^status: superseded$/status: approved/' reqs/orders/REQ-orders-pay-button.md > pay-button.tmp
+mv pay-button.tmp reqs/orders/REQ-orders-pay-button.md
 git add -A
 git commit -q -m init

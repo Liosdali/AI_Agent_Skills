@@ -65,7 +65,7 @@ parent: N2
 question: What does the product detail page show?
 options: ["Name, price and photo", "Name, price, photo and description"]
 recommended: ["Name, price and photo"]
-answer: Name, price, photo and stock status
+answer: "Name, price in EUR, photo and stock status; the stock status reads Out of stock when none is left"
 source: user
 by: ayse
 reqs: [REQ-catalog-product-detail]

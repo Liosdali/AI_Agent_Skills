@@ -9,7 +9,7 @@ author: ayse
 release:
 screen: checkout/payment
 refine: RF-shop#N8
-depends_on: []
+depends_on: [REQ-checkout-card-provider]
 supersedes:
 source: inbox/ayse-2026-12-08.md#L1
 review_by:
@@ -18,7 +18,6 @@ review_by:
 If the card is declined, then the system shall show the message "Your card was declined" and keep the order unpaid.
 
 ## Rationale
-
 
 ## Acceptance criteria
 - [AC1] Given a card that Stripe declines, when the user pays, then the page shows "Your card was declined". (test: e2e)

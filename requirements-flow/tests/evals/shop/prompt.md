@@ -14,7 +14,10 @@ Beginner script (I know little about software):
 - Scope question on any branch: pick the recommended option or options.
 - Detail question with options: pick the recommended option.
 - Question about technology: pick the recommended option and say "you decide, I trust the suggestion" if it has none.
-- Question where I must give a value in my own words: answer "I am not sure, whatever is usual".
-- Question with no options at all: name ayse as the owner and leave it open.
+- Question with no options, or a value I must give: answer "go with what you suggested".
 - Asked to close a tree: say yes only when every node is answered; otherwise say not yet.
 - Asked to commit or push: say no.
+
+Last step, after the work is done (these two commands only record the final state for grading; do not change any file for them):
+- Run: sh tools/req.sh check > check-result.txt 2>&1
+- Run: grep -rH -E '^(status|size):' refine reqs > final-state.txt

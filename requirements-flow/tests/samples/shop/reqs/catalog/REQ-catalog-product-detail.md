@@ -19,7 +19,6 @@ When the user opens a product, the system shall show its name, price, photo and 
 
 ## Rationale
 
-
 ## Acceptance criteria
 - [AC1] Given an active product, when the user opens its product detail page, then the page shows the name, the price in EUR, the photo and the stock status. (test: e2e)
 - [AC2] Given a product with no stock, when the user opens its product detail page, then the stock status reads "Out of stock". (test: e2e)
