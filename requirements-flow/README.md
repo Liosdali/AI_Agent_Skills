@@ -9,13 +9,46 @@ People write and decide. AI agents draft, check and compare. Scripts gate: the s
 | # | Stage | Who | Exit condition |
 |---|---|---|---|
 | 1 | Intake: raw input copied verbatim into `inbox/` | Person | File committed |
-| 2 | Triage + write (`req-write`) | Agent | Every inbox item marked `→ REQ-x` or `→ skip: <reason>` (commits only warn; the PR check fails) |
+| 2 | Triage + refine + write (`req-write`): question rounds in `refine/<slug>.md`, then small requirements | Agent + people | Every inbox item marked (`→ RF-<slug>` while the tree is open, then `→ REQ-x`, or `→ skip: <reason>`; commits only warn, the PR check fails); a refine file linked from a requirement is `closed` before the requirement is `approved` |
 | 3 | Clarify: open questions go to their owner | People | No unchecked open question on approved requirements |
 | 4 | Self-check (`req-check`) | Script + agent | Script clean |
 | 5 | Compare (`req-compare`): writes `reports/<branch>.md` | Agent, CI verifies | Report present and fresh |
 | 6 | Settle + approve (`req-decide`) | People, script gates | All findings decided, one teammate approves the PR |
 | 7 | Compile + baseline (`req-compile`): `releases/<release>.md`, tag `req/<release>` | Script | Compile passes |
+| 8 | Implement (`req-implement`) | Claude Code | `trace` shows every non-manual AC covered; the code repo's tests pass |
+| 9 | Verify (`req-verify`) | Agent + script, person confirms | Report has no drift; status `done` for aligned requirements |
 | ↺ | Change: a baselined requirement changes only through a new requirement with `supersedes:` | Agent + people | New release file lists the change |
+
+## The v2 flow
+
+```text
+prompt or inbox file
+  -> req-write: copy the prompt to inbox/, triage, search existing requirements
+  -> one refine file per item: question rounds, answers with their source, scope cuts
+  -> leaves -> requirement files (size XS or S, labelled criteria, refine link)
+  -> check (tree closed? links both ways? sizes? labels?)  -- fails -> back to the questions
+  -> req-check -> req-compare -> req-decide -> req-compile
+  -> req-implement -> trace + req-verify
+```
+
+`req-implement`, `req-verify` and `trace` (stages 8 and 9) are not in this release yet.
+
+### Refine files
+
+`req-write` is the single entry. It does not guess. It asks rounds of questions and records them in `refine/<slug>.md`, a question tree. Each node holds a question, its options, a recommendation, an owner and, once answered, the answer with its source: `suggestion` (an offered option) or `user` (the person's own words). A node that nobody can answer yet stays open under a named owner.
+
+Parts the person cuts from scope go to the node's `out_of_scope:` list. `compile` collects them into an `## Out of scope` section of the release file. The check fails on a requirement whose refine file is missing, whose node does not list it, or that is `approved` before its refine file is `closed`. The format is in `skills/req-write/refine-format.md`.
+
+### Requirement fields
+
+| Field | Meaning |
+|---|---|
+| `size` | `XS`, `S`, `M`, `L` or `XL`. `approved` and later need `XS` or `S`. Larger work is split by more questions. |
+| `refine` | `RF-<slug>#N<k>`: the leaf node this requirement came from. |
+| `screen` | Optional: `<menu>/<screen>#<section>`, for example `checkout/payment#methods`. |
+| Criteria | `- [AC<n>] Given ..., when ..., then ... (test: unit\|integration\|e2e\|manual)`, numbered from 1. |
+
+Statements that run over 30 words or hold more than one sentence get a warning.
 
 ## How it protects the flow
 
@@ -26,6 +59,10 @@ People write and decide. AI agents draft, check and compare. Scripts gate: the s
 | Commit block | `.githooks/pre-commit` | A failing check cannot be committed. It can be skipped with `--no-verify`. Unmarked inbox items only warn here, so raw intake can be committed. |
 | Merge block | `.github/workflows/requirements.yml`, `.github/CODEOWNERS` | A PR with a failing check, a stale report, an undecided finding or a `result.md` that does not match the committed votes cannot be merged. The team owns the requirements root (`*` in a dedicated repo, `/<req-root>/` in a code repo) and the kit's files, so one teammate's approval merges them; other code keeps its own owners. |
 | Line endings | `.gitattributes` | LF only for the kit's scripts, the hook and the Markdown under the requirements root; other files keep the repo's own rules. |
+
+## From 1.x
+
+Version 2.0 changes the requirement format. Install 2.0 fresh in a new repo. There is no upgrade mode and no exemption for 1.x requirements.
 
 ## Requirements
 
@@ -110,7 +147,7 @@ requirements-flow/
 ├─ .claude-plugin/  # Plugin definition
 ├─ README.md        # This guide
 ├─ install.sh       # Install script
-├─ agents/          # Read-only reviewer used by req-compare
+├─ agents/          # Read-only reviewer used by req-compare (adapted from earendil-works/pi, MIT)
 ├─ skills/          # install, req-write, req-check, req-compare, req-decide, req-compile
 ├─ template/        # Files copied into the repository
 └─ tests/           # Kit tests

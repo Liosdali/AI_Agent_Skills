@@ -1,6 +1,6 @@
 {
   "name": "requirements-flow",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Team requirements: one format, comparison, equal-voice decisions and a compiled release file",
   "author": {
     "name": "Mete Baykal"

@@ -10,7 +10,7 @@ Input: the requirements root, the changed requirement IDs and the candidate requ
 
 Look for these four categories only:
 
-- duplicate: two requirements state the same behaviour.
+- duplicate: two requirements state the same behaviour or ask for the same change. Sharing a screen, a term or an error message is not enough.
 - overlap: two requirements cover part of the same behaviour.
 - conflict: two requirements cannot both be satisfied.
 - dependency: one requirement needs another, and `depends_on` does not say so.
@@ -28,3 +28,5 @@ ids: [<ID>, <ID>]
 If there are none, output `no findings`.
 
 Do not propose a winner, a merge, a decision or a grade. Do not edit files. Do not invent requirements or facts. Recall on conflicts that involve three or more requirements is weak; do not claim completeness.
+
+Adapted from earendil-works/pi (MIT).

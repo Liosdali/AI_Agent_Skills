@@ -32,4 +32,4 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
 
 ## Result
 
-Tell the user: the release file path, a summary of the diff against the previous release, and whether the tag was created.
+Tell the user: the release file path, a summary of the diff against the previous release, and whether the tag was created. Say what the file adds for each requirement (`size` and `screen`) and name its `## Out of scope` section: the parts cut from scope, collected from the refine files of the included requirements.

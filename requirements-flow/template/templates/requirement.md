@@ -7,7 +7,7 @@ status: draft               # draft | approved | in-progress | done | cancelled 
 size: S                     # XS | S | M | L | XL  (approved needs XS or S; split larger ones)
 author: <handle>            # handle from team.md
 release:                    # required from approved on, e.g. 2026-S50
-screen:                     # optional, e.g. screens/checkout.md
+screen:                     # optional, <menu>/<screen>#<section>, e.g. checkout/payment#methods
 refine: RF-<slug>#N<k>      # question-tree node this requirement came from
 depends_on: []
 supersedes:                 # change loop only
