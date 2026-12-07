@@ -59,6 +59,7 @@ install "$P" --req-root requirements
 expect_code 0 "install with req-root succeeds"
 expect_file requirements/team.md "team.md under req-root"
 expect_file requirements/reqs/.gitkeep "reqs under req-root"
+expect_file requirements/refine/.gitkeep "refine under req-root"
 expect_file tools/req.py "tools stay at root"
 expect_file AGENTS.md "AGENTS.md stays at root"
 expect_grep '"REQ_ROOT", "requirements"' tools/req.py "REQ_ROOT rewritten"

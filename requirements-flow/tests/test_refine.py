@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-from helpers import make_repo  # noqa: F401  (sets sys.path)
-from reqlib.model import ParseError
-from reqlib.refine import Answer, load_refines, parse_ref, parse_refine
+from helpers import base_files, make_repo, refine_for, req_text, write  # noqa: F401  (sets sys.path)
+from reqlib.model import ParseError, load_requirements, load_team
+from reqlib.refine import Answer, check_refines, load_refines, parse_ref, parse_refine
 
 SHOP = """---
 id: RF-shop
@@ -102,6 +102,115 @@ class RefineParse(unittest.TestCase):
         refines, issues = load_refines(repo, ".")
         self.assertEqual(len(refines), 1)
         self.assertEqual([(i.level, i.where) for i in issues], [("error", "refine/bad.md")])
+
+
+HEAD = "---\nid: RF-pay\nsource: inbox/a.md#L1\nauthor: ayse\nstatus: %s\n---\n## Request\nNeed refunds.\n\n"
+OK_NODE = ("## N1 \u00b7 A\nquestion: q?\nanswer: x\nsource: user\nby: ayse\n"
+           "reqs: [REQ-pay-refund-limit]\n")
+
+
+def tree(nodes, status="closed"):
+    return HEAD % status + nodes
+
+
+def issues(files):
+    f = base_files()
+    f["reqs/pay/REQ-pay-refund-limit.md"] = req_text()
+    f.update(files)
+    repo = make_repo(f)
+    reqs, _ = load_requirements(repo, ".")
+    refines, _ = load_refines(repo, ".")
+    return [i.where + ": " + i.message for i in check_refines(refines, reqs, load_team(repo, "."))]
+
+
+def has(msgs, text):
+    return any(text in m for m in msgs)
+
+
+class RefineChecks(unittest.TestCase):
+    def test_base_files_are_clean(self):
+        self.assertEqual(issues({}), [])
+
+    def test_closed_tree_with_open_node_fails(self):
+        m = issues({"refine/pay.md": tree(OK_NODE + "\n## N2 \u00b7 B\nquestion: q?\nowner: mehmet\n")})
+        self.assertTrue(has(m, "N2 is not answered"), m)
+
+    def test_empty_answer_counts_as_unanswered(self):
+        m = issues({"refine/pay.md": tree("## N1 \u00b7 A\nquestion: q?\nanswer:\nowner: ayse\n")})
+        self.assertTrue(has(m, "not answered"), m)
+
+    def test_unanswered_node_needs_owner(self):
+        m = issues({"refine/pay.md": tree(OK_NODE + "\n## N2 \u00b7 B\nquestion: q?\n", "open")})
+        self.assertTrue(has(m, "needs owner"), m)
+        m = issues({"refine/pay.md": tree(OK_NODE + "\n## N2 \u00b7 B\nquestion: q?\nowner: bob\n", "open")})
+        self.assertTrue(has(m, "needs owner"), m)
+
+    def test_answered_node_needs_source_by_and_resolution(self):
+        m = issues({"refine/pay.md": tree("## N1 \u00b7 A\nquestion: q?\nanswer: x\n")})
+        self.assertTrue(has(m, "needs source") and has(m, "needs by") and has(m, "needs children"), m)
+
+    def test_suggestion_must_come_from_options(self):
+        node = "## N1 \u00b7 A\nquestion: q?\noptions: %s\nanswer: %s\nsource: suggestion\nby: ayse\nreqs: [REQ-pay-refund-limit]\n"
+        m = issues({"refine/pay.md": tree(node % ("[card]", "cash"))})
+        self.assertTrue(has(m, "not in options"), m)
+        m = issues({"refine/pay.md": tree(node % ("[kredi kart\u0131, havale]", "kredi kart\u0131"))})
+        self.assertEqual(m, [])
+
+    def test_recommended_subset_of_options(self):
+        m = issues({"refine/pay.md": tree(OK_NODE + "options: [a]\nrecommended: [b]\n")})
+        self.assertTrue(has(m, "recommended 'b'"), m)
+
+    def test_links_both_ways(self):
+        m = issues({"reqs/pay/REQ-pay-refund-limit.md": req_text(refine="RF-pay#N2")})
+        self.assertTrue(has(m, "no such node"), m)
+        two = OK_NODE + "\n## N2 \u00b7 B\nquestion: q?\nanswer: y\nsource: user\nby: ayse\nno_requirement: none\n"
+        m = issues({"reqs/pay/REQ-pay-refund-limit.md": req_text(refine="RF-pay#N2"), "refine/pay.md": tree(two)})
+        self.assertTrue(has(m, "does not list") and has(m, "expected 'RF-pay#N1'"), m)
+
+    def test_approved_requires_closed_tree(self):
+        files = {"reqs/pay/REQ-pay-refund-limit.md": req_text(status="approved", release="2026-S50"),
+                 "refine/pay.md": refine_for(["REQ-pay-refund-limit"], status="open")}
+        self.assertTrue(has(issues(files), "to be closed"))
+
+    def test_children_parent_consistency_and_cycle(self):
+        n2 = "\n## N2 \u00b7 B\nquestion: q?\nowner: ayse\n"
+        m = issues({"refine/pay.md": tree(OK_NODE + "children: [N2, N9]\n" + n2, "open")})
+        self.assertTrue(has(m, "child N2 must have parent: N1") and has(m, "child N9 does not exist"), m)
+        cyc = ("## N1 \u00b7 A\nquestion: q?\nparent: N2\nowner: ayse\n\n"
+               "## N2 \u00b7 B\nquestion: q?\nparent: N1\nowner: ayse\n")
+        self.assertTrue(has(issues({"refine/pay.md": tree(cyc, "open")}), "cycle"))
+        self.assertTrue(has(issues({"refine/pay.md": tree("## N1 \u00b7 A\nquestion: q?\nparent: N7\nowner: ayse\n", "open")}),
+                            "parent N7 does not exist"))
+
+    def test_continues_must_name_a_cut_item(self):
+        cut = OK_NODE + "out_of_scope: [tracking]\n"
+        new = ("---\nid: RF-more\nsource: inbox/a.md#L2\nauthor: ayse\nstatus: open\n%s---\n## Request\nMore.\n\n"
+               "## N1 \u00b7 T\nquestion: q?\nowner: ayse\n")
+        base = {"refine/pay.md": tree(cut)}
+        ok = dict(base, **{"refine/more.md": new % "continues: RF-pay#N1\ncontinues_item: tracking\n"})
+        self.assertEqual(issues(ok), [])
+        bad = dict(base, **{"refine/more.md": new % "continues: RF-pay#N1\ncontinues_item: other\n"})
+        self.assertTrue(has(issues(bad), "not in out_of_scope"))
+        miss = dict(base, **{"refine/more.md": new % "continues: RF-pay#N1\n"})
+        self.assertTrue(has(issues(miss), "continues_item is required"))
+        gone = dict(base, **{"refine/more.md": new % "continues: RF-nope#N1\ncontinues_item: x\n"})
+        self.assertTrue(has(issues(gone), "no existing node"))
+
+    def test_frontmatter_rules(self):
+        m = issues({"refine/pay.md": refine_for(["REQ-pay-refund-limit"]).replace("RF-pay", "RF-other")})
+        self.assertTrue(has(m, "must be 'RF-pay'"), m)
+        m = issues({"refine/pay.md": refine_for(["REQ-pay-refund-limit"]).replace("status: closed", "status: done")})
+        self.assertTrue(has(m, "open or closed"), m)
+        m = issues({"refine/pay.md": refine_for(["REQ-pay-refund-limit"]).replace("author: ayse", "author: bob")})
+        self.assertTrue(has(m, "author 'bob'"), m)
+
+    def test_unknown_keys_and_empty_request(self):
+        m = issues({"refine/pay.md": refine_for(["REQ-pay-refund-limit"]).replace("by: ayse", "by: ayse\nout_of_scop: [x]")})
+        self.assertTrue(has(m, "unknown key 'out_of_scop'"), m)
+        m = issues({"refine/pay.md": refine_for(["REQ-pay-refund-limit"]).replace("author: ayse", "author: ayse\ncolour: red")})
+        self.assertTrue(has(m, "unknown key 'colour'"), m)
+        m = issues({"refine/pay.md": refine_for(["REQ-pay-refund-limit"]).replace("Refunds need a limit.", "")})
+        self.assertTrue(has(m, "Request"), m)
 
 
 if __name__ == "__main__":

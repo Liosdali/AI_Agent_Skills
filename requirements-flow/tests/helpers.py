@@ -45,6 +45,15 @@ def req_text(**kw) -> str:
     )
 
 
+def refine_for(ids, slug: str = "pay", status: str = "closed") -> str:
+    return (
+        f"---\nid: RF-{slug}\nsource: inbox/ayse-2026-12-07.md#L1\nauthor: ayse\nstatus: {status}\n---\n"
+        "## Request\nRefunds need a limit.\n\n"
+        "## N1 \u00b7 Refund limit\nquestion: What limits a refund?\nanswer: the order total\n"
+        f"source: user\nby: ayse\nreqs: [{', '.join(ids)}]\n"
+    )
+
+
 def _env(email: str) -> dict:
     cfg = Path(tempfile.gettempdir()) / "reqflow-empty-gitconfig"
     cfg.touch()
@@ -91,4 +100,5 @@ def base_files() -> dict:
         "glossary.md": "# Glossary\n\n| term | forbidden synonyms |\n|---|---|\n| user | customer, client |\n",
         "req.config": "lang: en\n",
         "smells-en.txt": "# vague words\nfast\nappropriate\n",
+        "refine/pay.md": refine_for(["REQ-pay-refund-limit"]),
     }

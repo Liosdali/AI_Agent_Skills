@@ -129,7 +129,7 @@ append_line() {
 for file in $(cd "$TEMPLATE" && find . -type f -not -path '*/__pycache__/*' | sed 's|^\./||' | sort); do
   case "$file" in
     CLAUDE.md|.gitattributes) continue ;;
-    req.config|team.md|glossary.md|smells-*.txt|templates/*|inbox/*|reqs/*|reports/*|decisions/*|releases/*)
+    req.config|team.md|glossary.md|smells-*.txt|templates/*|inbox/*|refine/*|reqs/*|reports/*|decisions/*|releases/*)
       dest="$file"
       [ "$REQ_ROOT" = "." ] || dest="$REQ_ROOT/$file"
       ;;

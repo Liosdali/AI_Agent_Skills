@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import TEMPLATE, TOOLS, base_files, git, make_repo, req_text
+from helpers import TEMPLATE, TOOLS, base_files, git, make_repo, refine_for, req_text, write
 
 
 def _repo(**kw) -> Path:
@@ -51,6 +51,13 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("error: reqs/pay/REQ-pay-refund-limit.md:", out)
 
+    def test_check_reports_refine_errors(self):
+        repo = _repo()
+        write(repo, "refine/pay.md", refine_for(["REQ-pay-refund-limit"]) + "\n## N2 \u00b7 B\nquestion: q?\nowner: ayse\n")
+        code, out, _ = run_req(repo, "check")
+        self.assertEqual(code, 1, out)
+        self.assertIn("error: refine/pay.md:", out)
+
     def test_hook_mode_exits_2_on_stderr(self):
         code, out, err = run_req(_repo(author="bob"), "check", "--hook")
         self.assertEqual((code, out), (2, ""))
@@ -79,7 +86,7 @@ class CliTest(unittest.TestCase):
         plain = Path(tempfile.mkdtemp(prefix="reqflow-nogit-"))
         shutil.copytree(str(TOOLS), str(plain / "tools"), ignore=shutil.ignore_patterns("__pycache__"))
         for k, v in base_files().items():
-            (plain / k).write_text(v, encoding="utf-8")
+            write(plain, k, v)
         code, out, _ = run_req(plain, "compile", "--release", "2026-S50")
         self.assertEqual(code, 1)
         self.assertTrue(out.startswith("error: git: "), out)
@@ -87,6 +94,7 @@ class CliTest(unittest.TestCase):
     def test_dirty_requirements_refused(self):
         repo = _repo(status="approved", release="2026-S50")
         (repo / "reqs/pay/REQ-pay-new.md").write_text(req_text(id="REQ-pay-new"), encoding="utf-8")
+        write(repo, "refine/pay.md", refine_for(["REQ-pay-refund-limit", "REQ-pay-new"]))
         for args in (("compare-hash", "--base", "main"), ("check", "--base", "main"),
                      ("compile", "--release", "2026-S50")):
             code, out, _ = run_req(repo, *args)
@@ -120,6 +128,7 @@ class CliTest(unittest.TestCase):
         files = {"requirements/" + k: v for k, v in base_files().items()}
         files["requirements/reqs/pay/REQ-pay-a.md"] = req_text(id="REQ-pay-a", status="approved", release="2026-S50")
         files["requirements/reqs/pay/REQ-pay-b.md"] = req_text(id="REQ-pay-b")
+        files["requirements/refine/pay.md"] = refine_for(["REQ-pay-a", "REQ-pay-b"])
         files["requirements/decisions/CONFLICT-refund/options.md"] = (
             "---\nconflict: CONFLICT-refund\noptions: [A, B]\n---\n## A\naffects: [REQ-pay-a]\n\n## B\naffects: [REQ-pay-b]\n")
         repo = make_repo(files)
