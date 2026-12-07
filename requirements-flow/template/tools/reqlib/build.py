@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Dict, List
 
 from .checks import find_cycles, has_open_question
+from .refine import Refine, parse_ref
 from .model import Issue, Requirement, _join, list_items, parse_frontmatter, parse_sections, read_text
 from .votes import _options, read_result
 
@@ -15,8 +16,9 @@ def _included(reqs: List[Requirement], release: str) -> List[Requirement]:
     return [r for r in reqs if r.release == release and r.status in LIVE]
 
 
-def compile_errors(reqs: List[Requirement], release: str) -> List[Issue]:
+def compile_errors(reqs: List[Requirement], release: str, refines: List[Refine]) -> List[Issue]:
     out: List[Issue] = []
+    rf_by_id = {f.id: f for f in refines}
     by_id = {r.id: r for r in reqs}
     inc = [r for r in reqs if r.release == release and r.status not in ("superseded",)]
     for r in sorted(inc, key=lambda r: r.id):
@@ -25,6 +27,10 @@ def compile_errors(reqs: List[Requirement], release: str) -> List[Issue]:
             continue
         if has_open_question(r):
             out.append(Issue("error", r.path, "unanswered open questions (unchecked '- [ ]')"))
+        ref = parse_ref(r.refine)
+        rf = rf_by_id.get(ref[0]) if ref else None
+        if rf is not None and rf.status != "closed":
+            out.append(Issue("error", r.path, "refine file %s is not closed" % rf.id))
         for d in r.depends_on:
             dep = by_id.get(d)
             if dep is None or dep.status not in LIVE:
@@ -56,18 +62,29 @@ def _order(inc: List[Requirement]) -> List[Requirement]:
     return out
 
 
-def compile_release(reqs: List[Requirement], results: List[dict], release: str, base_hash: str) -> str:
+def compile_release(reqs: List[Requirement], results: List[dict], release: str, base_hash: str,
+                    refines: List[Refine]) -> str:
     inc = _included(reqs, release)
     ids = {r.id for r in inc}
     blocks = ["# Release %s" % release, "base_hash: %s" % base_hash, "## Requirements"]
     for r in _order(inc):
         blocks.append("### %s · %s" % (r.id, r.fields.get("title", "")))
-        blocks.append("type: %s · area: %s · status: %s · depends_on: %s" % (
-            r._s("type"), r.area, r.status, ", ".join(sorted(r.depends_on)) or "-"))
+        blocks.append("type: %s · area: %s · size: %s · screen: %s · status: %s · depends_on: %s" % (
+            r._s("type"), r.area, r.size, r.screen or "-", r.status, ", ".join(sorted(r.depends_on)) or "-"))
         for name in ("Statement", "Acceptance criteria", "Rationale", "Assumptions"):
             text = r.sections.get(name, "")
             if text or name in ("Statement", "Acceptance criteria"):
                 blocks += ["#### " + name, text]
+    linked = set()
+    for r in inc:
+        ref = parse_ref(r.refine)
+        if ref:
+            linked.add(ref[0])
+    oos = sorted({"- %s (%s#%s)" % (item, f.id, n.nid)
+                  for f in refines if f.id in linked for n in f.nodes
+                  for item in (n.fields.get("out_of_scope") or [])})
+    if oos:
+        blocks += ["## Out of scope", "\n".join(oos)]
     dec = ["- %s · winner %s · objections kept: %d" % (x["conflict"], x["winner"], x["objections_kept"])
            for x in sorted(results, key=lambda x: x["conflict"])
            if x["status"] == "decided" and ids & set(x["affects"])]

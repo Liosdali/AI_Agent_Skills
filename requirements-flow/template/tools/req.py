@@ -112,13 +112,19 @@ def cmd_compile(args) -> int:
         print("error: %s" % msg)
         return 1
     reqs, issues = load_requirements(REPO, REQ_ROOT)
-    issues = [i for i in issues if i.level == "error"] + compile_errors(reqs, args.release)
+    try:
+        refines, refine_issues = load_refines(REPO, REQ_ROOT)
+    except ParseError as e:
+        print("error: %s" % e)
+        return 1
+    issues = ([i for i in issues if i.level == "error"] + [i for i in refine_issues if i.level == "error"]
+              + compile_errors(reqs, args.release, refines))
     if issues:
         print("\n".join("error: %s: %s" % (i.where, i.message) for i in issues))
         return 1
     try:
         base = set_hash(read_tree(REPO, "HEAD", _join(REQ_ROOT, "reqs")))
-        text = compile_release(reqs, load_results(REPO, REQ_ROOT), args.release, base)
+        text = compile_release(reqs, load_results(REPO, REQ_ROOT), args.release, base, refines)
     except (ValueError, ParseError) as e:
         print("error: %s: %s" % (args.release, e))
         return 1

@@ -7,6 +7,7 @@ from pathlib import Path
 import helpers  # noqa: F401  (sets up sys.path)
 from helpers import TOOLS, base_files, git, make_repo, req_text
 from reqlib.build import compile_errors, compile_release
+from reqlib.refine import Node, Refine
 from reqlib.model import Requirement, parse_frontmatter, parse_sections
 from test_cli import run_req
 
@@ -24,6 +25,11 @@ def R(id, status="approved", release=X, **kw):
     return Requirement("reqs/%s/%s.md" % (area, id), fm, parse_sections(body))
 
 
+def RF(rid="RF-pay", status="closed", oos=("b item", "a item")):
+    return Refine("refines/%s.md" % rid, {"id": rid, "status": status}, "",
+                  [Node("N1", "T", 1, {"out_of_scope": list(oos)})])
+
+
 def fixture():
     a, b = R("REQ-pay-a"), R("REQ-pay-b")
     c = R("REQ-pay-c", depends_on="[REQ-pay-a]")
@@ -35,42 +41,54 @@ def fixture():
 
 
 class BuildTest(unittest.TestCase):
-    @unittest.expectedFailure  # regenerated in Task 6
     def test_golden_output(self):
         out = compile_release(fixture(), [{"conflict": "CONFLICT-x", "status": "decided", "winner": "A",
                                            "affects": ["REQ-pay-b"], "objections_kept": 2},
                                           {"conflict": "CONFLICT-y", "status": "decided", "winner": "B",
                                            "affects": ["REQ-other"], "objections_kept": 0},
                                           {"conflict": "CONFLICT-z", "status": "tied", "winner": "",
-                                           "affects": ["REQ-pay-b"], "objections_kept": 0}], X, "h")
+                                           "affects": ["REQ-pay-b"], "objections_kept": 0}], X, "h", [RF()])
         self.assertEqual(out, (GOLDEN / "2026-S50.md").read_text(encoding="utf-8"))
 
     def test_deterministic_with_shuffled_input(self):
         reqs = fixture()
-        self.assertEqual(compile_release(reqs, [], X, "h"), compile_release(list(reversed(reqs)), [], X, "h"))
+        self.assertEqual(compile_release(reqs, [], X, "h", [RF()]), compile_release(list(reversed(reqs)), [], X, "h", [RF()]))
 
     def test_draft_in_release_fails(self):
-        self.assertTrue(compile_errors([R("REQ-pay-a", status="draft")], X))
+        self.assertTrue(compile_errors([R("REQ-pay-a", status="draft")], X, [RF()]))
 
     def test_open_question_fails(self):
-        self.assertTrue(compile_errors([R("REQ-pay-a", questions="- [ ] who?")], X))
-        self.assertFalse(compile_errors([R("REQ-pay-a", questions="- [x] who? me")], X))
+        self.assertTrue(compile_errors([R("REQ-pay-a", questions="- [ ] who?")], X, [RF()]))
+        self.assertFalse(compile_errors([R("REQ-pay-a", questions="- [x] who? me")], X, [RF()]))
 
     def test_dependency_in_later_release_fails(self):
         self.assertTrue(compile_errors([R("REQ-pay-a", depends_on="[REQ-pay-b]"),
-                                        R("REQ-pay-b", release="2026-S51")], X))
+                                        R("REQ-pay-b", release="2026-S51")], X, [RF()]))
 
     def test_dependency_not_approved_fails(self):
         self.assertTrue(compile_errors([R("REQ-pay-a", depends_on="[REQ-pay-b]"),
-                                        R("REQ-pay-b", status="draft", release="")], X))
+                                        R("REQ-pay-b", status="draft", release="")], X, [RF()]))
 
     def test_dependency_in_earlier_release_ok(self):
         self.assertFalse(compile_errors([R("REQ-pay-a", depends_on="[REQ-pay-b]"),
-                                         R("REQ-pay-b", status="done", release="2026-S49")], X))
+                                         R("REQ-pay-b", status="done", release="2026-S49")], X, [RF()]))
 
     def test_cycle_fails(self):
         self.assertTrue(compile_errors([R("REQ-pay-a", depends_on="[REQ-pay-b]"),
-                                        R("REQ-pay-b", depends_on="[REQ-pay-a]")], X))
+                                        R("REQ-pay-b", depends_on="[REQ-pay-a]")], X, [RF()]))
+
+    def test_out_of_scope_section(self):
+        out = compile_release([R("REQ-pay-a"), R("REQ-pay-b")], [], X, "h", [RF()])
+        self.assertIn("## Out of scope\n\n- a item (RF-pay#N1)\n- b item (RF-pay#N1)\n", out)
+        self.assertEqual(out.count("a item"), 1)
+        self.assertLess(out.index("## Requirements"), out.index("## Out of scope"))
+
+    def test_no_out_of_scope_section_when_empty(self):
+        self.assertNotIn("## Out of scope", compile_release([R("REQ-pay-a")], [], X, "h", [RF(oos=())]))
+
+    def test_open_refine_blocks_compile(self):
+        errs = compile_errors([R("REQ-pay-a")], X, [RF(status="open")])
+        self.assertTrue(any("refine file RF-pay is not closed" in i.message for i in errs))
 
     def test_cli(self):
         files = base_files()
