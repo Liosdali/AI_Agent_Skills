@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+
+class ParseError(Exception):
+    pass
+
+
+@dataclass
+class Issue:
+    level: str  # "error" | "warning"
+    where: str
+    message: str
+
+
+def read_text(path: Path) -> str:
+    return Path(path).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+
+
+def _value(raw: str):
+    raw = re.split(r"\s#", " " + raw, maxsplit=1)[0].strip()
+    if raw.startswith("[") and raw.endswith("]"):
+        return [p.strip() for p in raw[1:-1].split(",") if p.strip()]
+    return raw
+
+
+def parse_frontmatter(text: str) -> Tuple[dict, str]:
+    lines = text.split("\n")
+    if lines[0].strip() != "---":
+        raise ParseError("missing opening --- fence")
+    try:
+        end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    except StopIteration:
+        raise ParseError("missing closing --- fence")
+    fm: dict = {}
+    for n, line in enumerate(lines[1:end], start=2):
+        if not line.strip():
+            continue
+        key, sep, raw = line.partition(":")
+        if not sep or not key.strip():
+            raise ParseError("line %d: expected 'key: value'" % n)
+        key = key.strip()
+        if key in fm:
+            raise ParseError("line %d: duplicate key '%s'" % (n, key))
+        fm[key] = _value(raw)
+    return fm, "\n".join(lines[end + 1:])
+
+
+def parse_sections(body: str) -> Dict[str, str]:
+    out: Dict[str, List[str]] = {}
+    cur = None
+    for line in body.split("\n"):
+        if line.startswith("## "):
+            cur = line[3:].strip()
+            out[cur] = []
+        elif cur is not None:
+            out[cur].append(line)
+    return {k: "\n".join(v).strip() for k, v in out.items()}
+
+
+def list_items(section: str) -> List[str]:
+    return [l[2:].strip() for l in section.split("\n") if l.startswith("- ")]
+
+
+@dataclass
+class Requirement:
+    path: str
+    fields: dict = field(default_factory=dict)
+    sections: dict = field(default_factory=dict)
+
+    def _s(self, key: str) -> str:
+        v = self.fields.get(key, "")
+        return v if isinstance(v, str) else ",".join(v)
+
+    id = property(lambda s: s._s("id"))
+    status = property(lambda s: s._s("status"))
+    area = property(lambda s: s._s("area"))
+    author = property(lambda s: s._s("author"))
+    release = property(lambda s: s._s("release"))
+    supersedes = property(lambda s: s._s("supersedes"))
+    review_by = property(lambda s: s._s("review_by"))
+
+    @property
+    def depends_on(self) -> List[str]:
+        v = self.fields.get("depends_on", [])
+        return v if isinstance(v, list) else ([v] if v else [])
+
+
+def _join(req_root: str, *parts: str) -> str:
+    root = "" if req_root in (".", "") else req_root.strip("/")
+    return "/".join(p for p in (root,) + parts if p)
+
+
+def load_requirements(repo: Path, req_root: str) -> Tuple[List[Requirement], List[Issue]]:
+    reqs: List[Requirement] = []
+    issues: List[Issue] = []
+    repo = Path(repo)
+    base = repo / _join(req_root, "reqs")
+    for p in sorted(base.rglob("*.md")) if base.is_dir() else []:
+        rel = p.relative_to(repo).as_posix()
+        try:
+            fm, body = parse_frontmatter(read_text(p))
+        except ParseError as e:
+            issues.append(Issue("error", rel, str(e)))
+            continue
+        reqs.append(Requirement(rel, fm, parse_sections(body)))
+    return reqs, issues
+
+
+@dataclass
+class Member:
+    handle: str
+    name: str
+    email: str
+
+
+def parse_table(text: str) -> List[List[str]]:
+    rows: List[List[str]] = []
+    seen = False
+    for line in text.split("\n"):
+        s = line.strip()
+        if not s.startswith("|"):
+            continue
+        if re.match(r"^\|[\s:|-]+\|?$", s) and "-" in s:
+            seen = True
+            continue
+        if seen:
+            rows.append([c.strip() for c in s.strip("|").split("|")])
+    return rows
+
+
+def _read(repo: Path, req_root: str, name: str) -> str:
+    return read_text(Path(repo) / _join(req_root, name))
+
+
+def load_team(repo: Path, req_root: str) -> List[Member]:
+    return [Member(r[0], r[1], r[2]) for r in parse_table(_read(repo, req_root, "team.md")) if len(r) >= 3]
+
+
+def load_glossary(repo: Path, req_root: str) -> Dict[str, List[str]]:
+    return {r[0]: [w.strip() for w in r[1].split(",") if w.strip()]
+            for r in parse_table(_read(repo, req_root, "glossary.md")) if len(r) >= 2}
+
+
+def load_config(repo: Path, req_root: str) -> dict:
+    out = {}
+    for line in _read(repo, req_root, "req.config").split("\n"):
+        k, sep, v = line.partition(":")
+        if sep and k.strip() and not k.strip().startswith("#"):
+            out[k.strip()] = v.strip()
+    return out
+
+
+def load_smells(repo: Path, req_root: str, lang: str) -> List[str]:
+    return [l.strip() for l in _read(repo, req_root, "smells-%s.txt" % lang).split("\n")
+            if l.strip() and not l.strip().startswith("#")]
+
+
+def fold(text: str, lang: str) -> str:
+    if lang == "tr":
+        return text.replace("İ", "i").replace("I", "ı").lower()
+    return text.casefold()

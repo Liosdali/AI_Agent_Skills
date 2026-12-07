@@ -1,0 +1,12 @@
+{
+  "name": "requirements-flow",
+  "version": "1.0.0",
+  "description": "Team requirements: one format, comparison, equal-voice decisions and a compiled release file",
+  "author": {
+    "name": "Mete Baykal"
+  },
+  "homepage": "https://github.com/Liosdali/AI_Agent_Skills/tree/main/requirements-flow",
+  "repository": "https://github.com/Liosdali/AI_Agent_Skills",
+  "license": "MIT",
+  "keywords": ["requirements", "ears", "decision-making", "agents"]
+}

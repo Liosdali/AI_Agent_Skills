@@ -9,6 +9,11 @@
       "name": "project-architecture",
       "source": "./project-architecture",
       "description": "Installs a file structure guide, AI agent rules and automatic architecture checks into a project"
+    },
+    {
+      "name": "requirements-flow",
+      "source": "./requirements-flow",
+      "description": "Team requirements: one format, comparison, equal-voice decisions and a compiled release file"
     }
   ]
 }
