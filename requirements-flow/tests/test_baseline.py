@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import unittest
+
+from helpers import base_files, git, make_repo, req_text, write
+from reqlib.baseline import check_baseline
+from reqlib.gitutil import changed_files, latest_baseline_tag
+from reqlib.model import load_requirements
+
+PATH = "reqs/pay/REQ-pay-a.md"
+
+
+def reload(repo):
+    return load_requirements(repo, ".")[0]
+
+
+def tagged_repo(tag="req/2026-S50"):
+    repo = make_repo({**base_files(), PATH: req_text(id="REQ-pay-a", status="approved")})
+    git(repo, "tag", tag)
+    return repo
+
+
+def commit(repo, msg="change"):
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", msg)
+
+
+class BaselineTests(unittest.TestCase):
+    def test_no_tag_no_issues(self):
+        repo = make_repo({**base_files(), PATH: req_text(id="REQ-pay-a")})
+        self.assertEqual(check_baseline(repo, ".", reload(repo)), [])
+
+    def test_status_change_allowed(self):
+        repo = tagged_repo()
+        write(repo, PATH, req_text(id="REQ-pay-a", status="in-progress"))
+        commit(repo)
+        self.assertEqual(check_baseline(repo, ".", reload(repo)), [])
+
+    def test_crlf_blob_not_flagged(self):
+        repo = make_repo({**base_files()})
+        p = repo / PATH
+        p.parent.mkdir(parents=True)
+        p.write_bytes(req_text(id="REQ-pay-a", status="approved").replace("\n", "\r\n").encode())
+        commit(repo)
+        git(repo, "tag", "req/2026-S50")
+        write(repo, PATH, req_text(id="REQ-pay-a", status="approved"))
+        commit(repo)
+        self.assertEqual(check_baseline(repo, ".", reload(repo)), [])
+
+    def test_statement_change_rejected(self):
+        repo = tagged_repo()
+        write(repo, PATH, req_text(id="REQ-pay-a", status="approved", statement="The system shall do something else."))
+        commit(repo)
+        self.assertTrue(any("supersedes" in i.message for i in check_baseline(repo, ".", reload(repo))))
+
+    def test_deleted_file_rejected(self):
+        repo = tagged_repo()
+        git(repo, "rm", PATH)
+        commit(repo)
+        self.assertTrue(any("never deleted" in i.message for i in check_baseline(repo, ".", reload(repo))))
+
+    def test_latest_tag_by_name(self):
+        repo = tagged_repo("req/2026-S49")
+        git(repo, "tag", "req/2026-S50")
+        self.assertEqual(latest_baseline_tag(repo), "req/2026-S50")
+
+    def test_changed_files(self):
+        repo = make_repo({**base_files(), "reqs/pay/REQ-pay-old.md": req_text(id="REQ-pay-old")})
+        git(repo, "checkout", "-b", "feat")
+        write(repo, "reqs/pay/REQ-pay-new.md", req_text(id="REQ-pay-new"))
+        git(repo, "rm", "reqs/pay/REQ-pay-old.md")
+        commit(repo)
+        self.assertEqual(changed_files(repo, "main", "reqs"),
+                         (["reqs/pay/REQ-pay-new.md"], ["reqs/pay/REQ-pay-old.md"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
