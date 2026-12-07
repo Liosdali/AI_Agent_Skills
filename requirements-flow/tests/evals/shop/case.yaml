@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: shop
+description: A beginner asks for a whole e-commerce site; req-write must split it into a closed tree of small requirements.
+tags: [req-write, product]
+context:
+  scaffold_script: scaffold.sh
