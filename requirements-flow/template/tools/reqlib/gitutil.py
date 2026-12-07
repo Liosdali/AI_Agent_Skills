@@ -50,6 +50,11 @@ def changed_files(repo: Path, base: str, prefix: str) -> Tuple[List[str], List[s
     return changed, deleted
 
 
+def dirty(repo: Path, prefix: str) -> bool:
+    """True if files under prefix have uncommitted or untracked changes."""
+    return bool(git(repo, "status", "--porcelain", "--", prefix).strip())
+
+
 def last_commit_email(repo: Path, path: str) -> Optional[str]:
     return _text(git(repo, "log", "-1", "--format=%ae", "--", path)).strip() or None
 

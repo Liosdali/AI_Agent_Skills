@@ -135,7 +135,12 @@ for file in $(cd "$TEMPLATE" && find . -type f -not -path '*/__pycache__/*' | se
       ;;
     *) dest="$file" ;;
   esac
-  copy_new "$file" "$dest" || continue
+  if ! copy_new "$file" "$dest"; then
+    if [ "$file" = tools/req.py ] && ! grep -qF "\"REQ_ROOT\", \"$REQ_ROOT\"" "$ROOT/$dest"; then
+      add_todo "tools/req.py already existed and its REQ_ROOT is not \"$REQ_ROOT\". Set the default in the line REQ_ROOT = os.environ.get(\"REQ_ROOT\", ...) to \"$REQ_ROOT\"."
+    fi
+    continue
+  fi
   case "$file" in
     tools/req.py)
       [ "$REQ_ROOT" = "." ] ||

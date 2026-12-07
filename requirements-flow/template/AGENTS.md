@@ -44,7 +44,7 @@ This file is binding for all AI agents working in this requirements repo. People
 | # | Stage | Who | Exit condition |
 |---|---|---|---|
 | 1 | Intake: raw input copied verbatim into `inbox/` | Person | File committed |
-| 2 | Triage + write (`req-write`): each inbox line classed need / constraint / bug / task; needs and constraints become requirements; the inbox line gets an appended marker `→ REQ-x` or `→ skip: <reason>` | Agent | Every inbox item marked |
+| 2 | Triage + write (`req-write`): each inbox line classed need / constraint / bug / task; needs and constraints become requirements; the inbox line gets an appended marker `→ REQ-x` or `→ skip: <reason>` | Agent | Every inbox item marked (commits only warn; the PR check fails) |
 | 3 | Clarify: open questions go to their owner; unanswered ones become recorded assumptions | People | No unchecked open question on approved requirements |
 | 4 | Self-check (`req-check`): script checks; agent reviews against ISO 29148 (necessary, singular, unambiguous, verifiable) and within-set duplicates/contradictions | Script + agent | Script clean |
 | 5 | Compare (`req-compare`): agent compares the PR's requirements with `main` and open PRs; writes `reports/<branch>.md` | Agent, CI verifies | Report present and fresh |

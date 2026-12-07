@@ -18,7 +18,10 @@ class Issue:
 
 
 def read_text(path: Path) -> str:
-    return Path(path).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    try:
+        return Path(path).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    except UnicodeDecodeError as e:
+        raise ParseError("not valid UTF-8 (byte %d); save the file as UTF-8" % e.start)
 
 
 def _value(raw: str):
@@ -134,7 +137,11 @@ def parse_table(text: str) -> List[List[str]]:
 
 
 def _read(repo: Path, req_root: str, name: str) -> str:
-    return read_text(Path(repo) / _join(req_root, name))
+    rel = _join(req_root, name)
+    try:
+        return read_text(Path(repo) / rel)
+    except ParseError as e:
+        raise ParseError("%s: %s" % (rel, e))
 
 
 def load_team(repo: Path, req_root: str) -> List[Member]:

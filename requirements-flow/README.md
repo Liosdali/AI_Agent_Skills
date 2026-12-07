@@ -9,7 +9,7 @@ People write and decide. AI agents draft, check and compare. Scripts gate: the s
 | # | Stage | Who | Exit condition |
 |---|---|---|---|
 | 1 | Intake: raw input copied verbatim into `inbox/` | Person | File committed |
-| 2 | Triage + write (`req-write`) | Agent | Every inbox item marked `→ REQ-x` or `→ skip: <reason>` |
+| 2 | Triage + write (`req-write`) | Agent | Every inbox item marked `→ REQ-x` or `→ skip: <reason>` (commits only warn; the PR check fails) |
 | 3 | Clarify: open questions go to their owner | People | No unchecked open question on approved requirements |
 | 4 | Self-check (`req-check`) | Script + agent | Script clean |
 | 5 | Compare (`req-compare`): writes `reports/<branch>.md` | Agent, CI verifies | Report present and fresh |

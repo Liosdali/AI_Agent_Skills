@@ -84,6 +84,38 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue(out.startswith("error: git: "), out)
 
+    def test_dirty_requirements_refused(self):
+        repo = _repo(status="approved", release="2026-S50")
+        (repo / "reqs/pay/REQ-pay-new.md").write_text(req_text(id="REQ-pay-new"), encoding="utf-8")
+        for args in (("compare-hash", "--base", "main"), ("check", "--base", "main"),
+                     ("compile", "--release", "2026-S50")):
+            code, out, _ = run_req(repo, *args)
+            self.assertEqual(code, 1, args)
+            self.assertIn("commit requirement changes first", out, args)
+        self.assertFalse((repo / "releases").exists())
+        self.assertEqual(run_req(repo, "check")[0], 0)  # plain check works on uncommitted files
+
+    def test_unmarked_inbox_warns_on_commit_fails_on_pr(self):
+        repo = _repo()
+        (repo / "inbox").mkdir()
+        (repo / "inbox/ayse.md").write_text("- refund limit\n", encoding="utf-8")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-m", "intake")
+        code, out, _ = run_req(repo, "check")
+        self.assertEqual(code, 0, out)
+        self.assertIn("warning: inbox/ayse.md:1:", out)
+        code, out, _ = run_req(repo, "check", "--base", "main")
+        self.assertEqual(code, 1, out)
+        self.assertIn("error: inbox/ayse.md:1:", out)
+
+    def test_non_utf8_team_file_is_an_error(self):
+        repo = _repo()
+        (repo / "team.md").write_bytes(base_files()["team.md"].replace("Ayse", "Ayşe").encode("cp1254"))
+        code, out, err = run_req(repo, "check")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("error: team.md: ", out)
+        self.assertNotIn("Traceback", err)
+
     def test_turkish_output_survives_legacy_console(self):
         env = dict(os.environ, PYTHONUTF8="0")
         env.pop("PYTHONIOENCODING", None)

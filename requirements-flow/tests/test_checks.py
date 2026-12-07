@@ -79,7 +79,30 @@ class ChecksTest(unittest.TestCase):
 
     def test_inbox_markers(self):
         repo = make_repo({**base_files(), "inbox/ayse-2026-12-07.md": "- refund limit → REQ-pay-a\n- old bug -> skip: bug\n- unmarked\n"})
-        self.assertEqual(len(check_inbox(repo, ".")), 1)
+        self.assertEqual([i.level for i in check_inbox(repo, ".")], ["warning"])
+        self.assertEqual([i.level for i in check_inbox(repo, ".", strict=True)], ["error"])
+
+    def test_area_folder_anchored_on_root(self):
+        for root in ("reqs", "docs/reqs"):
+            base = {root + "/" + k: v for k, v in base_files().items()}
+            repo = make_repo({**base, root + "/reqs/pay/REQ-pay-a.md": req_text(id="REQ-pay-a"),
+                              root + "/reqs/REQ-pay-b.md": req_text(id="REQ-pay-b")})
+            reqs, _ = load_requirements(repo, root)
+            issues = check_requirements(reqs, load_team(repo, root), {}, [], "en", root)
+            self.assertEqual([(i.where, i.message) for i in issues],
+                             [(root + "/reqs/REQ-pay-b.md", "folder '' does not match area 'pay'")], root)
+
+    def test_non_utf8_files_are_errors(self):
+        bad = "- iade sınırı\n".encode("cp1254")
+        repo = make_repo({**base_files(), "reqs/pay/REQ-pay-a.md": req_text(id="REQ-pay-a")})
+        (repo / "reqs/pay/REQ-pay-a.md").write_bytes(req_text(id="REQ-pay-a", title="İade").encode("cp1254"))
+        (repo / "inbox").mkdir()
+        (repo / "inbox/x.md").write_bytes(bad)
+        reqs, issues = load_requirements(repo, ".")
+        self.assertEqual([(i.level, i.where) for i in issues], [("error", "reqs/pay/REQ-pay-a.md")])
+        self.assertIn("UTF-8", issues[0].message)
+        inbox = check_inbox(repo, ".")
+        self.assertEqual([(i.level, i.where) for i in inbox], [("error", "inbox/x.md")])
 
 
 if __name__ == "__main__":

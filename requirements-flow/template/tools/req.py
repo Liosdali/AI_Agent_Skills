@@ -18,22 +18,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reqlib.baseline import check_baseline  # noqa: E402
 from reqlib.build import compile_errors, compile_release, load_results  # noqa: E402
 from reqlib.checks import check_inbox, check_requirements  # noqa: E402
-from reqlib.gitutil import GitError, read_tree  # noqa: E402
-from reqlib.model import _join  # noqa: E402
+from reqlib.gitutil import GitError, dirty, read_tree  # noqa: E402
 from reqlib.report import _baseline_ids, check_pr, finding_path, hashes, set_hash  # noqa: E402
-from reqlib.model import (ParseError, load_config, load_glossary, load_requirements,  # noqa: E402
-                          load_smells, load_team)
+from reqlib.model import (Issue, ParseError, _join, load_config, load_glossary,  # noqa: E402
+                          load_requirements, load_smells, load_team)
 from reqlib.votes import start, tally  # noqa: E402
+
+
+def dirty_error() -> Optional[str]:
+    """compare-hash, check --base and compile read git; uncommitted requirement files would not count."""
+    reqs_dir = _join(REQ_ROOT, "reqs")
+    if dirty(REPO, reqs_dir):
+        return "%s has uncommitted changes; commit requirement changes first" % reqs_dir
+    return None
 
 
 def cmd_check(args) -> int:
     reqs, issues = load_requirements(REPO, REQ_ROOT)
-    lang = load_config(REPO, REQ_ROOT).get("lang", "en")
-    issues += check_requirements(reqs, load_team(REPO, REQ_ROOT), load_glossary(REPO, REQ_ROOT),
-                                 load_smells(REPO, REQ_ROOT, lang), lang)
-    issues += check_inbox(REPO, REQ_ROOT)
+    try:
+        lang = load_config(REPO, REQ_ROOT).get("lang", "en")
+        issues += check_requirements(reqs, load_team(REPO, REQ_ROOT), load_glossary(REPO, REQ_ROOT),
+                                     load_smells(REPO, REQ_ROOT, lang), lang, REQ_ROOT)
+    except ParseError as e:  # team.md, glossary.md, req.config or a smell list; message starts with the file
+        where, _, msg = str(e).partition(": ")
+        issues.append(Issue("error", where, msg))
+    issues += check_inbox(REPO, REQ_ROOT, strict=bool(args.base))
     issues += check_baseline(REPO, REQ_ROOT, reqs)
     if args.base:
+        msg = dirty_error()
+        if msg:
+            issues.append(Issue("error", _join(REQ_ROOT, "reqs"), msg))
         issues += check_pr(REPO, REQ_ROOT, args.base, reqs)
     errors = [i for i in issues if i.level == "error"]
     lines = ["%s: %s: %s" % (i.level, i.where, i.message) for i in issues]
@@ -48,6 +62,10 @@ def cmd_check(args) -> int:
 
 
 def cmd_compare_hash(args) -> int:
+    msg = dirty_error()
+    if msg:
+        print("error: %s" % msg)
+        return 1
     b, h = hashes(REPO, REQ_ROOT, args.base)
     print("base_hash: %s\nhead_hash: %s" % (b, h))
     return 0
@@ -83,6 +101,10 @@ def cmd_compile(args) -> int:
     if not RELEASE_RE.match(args.release):
         print("error: %s: release name may hold only letters, digits, '.', '_' and '-' "
               "and must start with a letter or digit" % args.release)
+        return 1
+    msg = dirty_error()
+    if msg:
+        print("error: %s" % msg)
         return 1
     reqs, issues = load_requirements(REPO, REQ_ROOT)
     issues = [i for i in issues if i.level == "error"] + compile_errors(reqs, args.release)

@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from typing import Dict, List
 
-from .model import Issue, Member, Requirement, _join, fold, list_items, read_text
+from .model import Issue, Member, ParseError, Requirement, _join, fold, list_items, read_text
 
 REQUIRED = ("id", "title", "area", "type", "status", "author", "source")
 ENUMS = {
@@ -53,10 +53,11 @@ def _words(text: str, words: List[str], lang: str) -> List[str]:
 
 
 def check_requirements(reqs: List[Requirement], team: List[Member], glossary: dict,
-                       smells: List[str], lang: str) -> List[Issue]:
+                       smells: List[str], lang: str, req_root: str = ".") -> List[Issue]:
     out: List[Issue] = []
     handles = {m.handle for m in team}
     by_id: Dict[str, Requirement] = {}
+    prefix = _join(req_root, "reqs") + "/"
 
     def err(r, msg):
         out.append(Issue("error", r.path, msg))
@@ -77,8 +78,9 @@ def check_requirements(reqs: List[Requirement], team: List[Member], glossary: di
                 err(r, "duplicate id '%s' (also in %s)" % (r.id, by_id[r.id].path))
             else:
                 by_id[r.id] = r
-        parts = Path(r.path).parts
-        folder = parts[parts.index("reqs") + 1] if "reqs" in parts and parts.index("reqs") + 2 < len(parts) else ""
+        # area = first folder under <req_root>/reqs, wherever the root itself sits
+        rest = r.path[len(prefix):].split("/") if r.path.startswith(prefix) else []
+        folder = rest[0] if len(rest) >= 2 else ""
         if r.area and folder != r.area:
             err(r, "folder '%s' does not match area '%s'" % (folder, r.area))
         if r.author and r.author not in handles:
@@ -114,11 +116,18 @@ def check_requirements(reqs: List[Requirement], team: List[Member], glossary: di
     return out
 
 
-def check_inbox(repo: Path, req_root: str) -> List[Issue]:
+def check_inbox(repo: Path, req_root: str, strict: bool = False) -> List[Issue]:
+    """Unmarked inbox items warn on commit (stage 1 intake) and fail the PR check (strict)."""
     out: List[Issue] = []
     base = Path(repo) / _join(req_root, "inbox")
     for p in sorted(base.glob("*.md")) if base.is_dir() else []:
-        for n, line in enumerate(read_text(p).split("\n"), start=1):
+        rel = p.relative_to(repo).as_posix()
+        try:
+            text = read_text(p)
+        except ParseError as e:
+            out.append(Issue("error", rel, str(e)))
+            continue
+        for n, line in enumerate(text.split("\n"), start=1):
             if re.match(r"^\s*- ", line) and "→" not in line and "->" not in line:
-                out.append(Issue("error", "%s:%d" % (p.relative_to(repo).as_posix(), n), "inbox item has no → marker"))
+                out.append(Issue("error" if strict else "warning", "%s:%d" % (rel, n), "inbox item has no → marker"))
     return out

@@ -70,6 +70,19 @@ expect_grep "# my team" team.md "team.md unchanged"
 LEFT=${OUT#*Left alone}
 case "$LEFT" in *"  - AGENTS.md"*"  - team.md"*) ok "both listed under Left alone" ;; *) bad "both listed under Left alone" "$OUT" ;; esac
 
+echo "=== existing tools/req.py with another root ==="
+new_repo oldtools
+mkdir -p "$P/tools"
+cp "$TEMPLATE/tools/req.py" "$P/tools/req.py"
+install "$P" --req-root requirements
+expect_grep '"REQ_ROOT", "."' tools/req.py "existing req.py left alone"
+expect_has 'tools/req.py already existed and its REQ_ROOT is not "requirements"' "REQ_ROOT mismatch todo"
+new_repo sametools
+mkdir -p "$P/tools"
+cp "$TEMPLATE/tools/req.py" "$P/tools/req.py"
+install "$P"
+case "$OUT" in *"its REQ_ROOT is not"*) bad "no todo when REQ_ROOT matches" "$OUT" ;; *) ok "no todo when REQ_ROOT matches" ;; esac
+
 echo "=== options ==="
 new_repo tr
 install "$P" --lang tr
