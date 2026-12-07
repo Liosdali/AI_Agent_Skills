@@ -14,8 +14,11 @@ REPO = Path(__file__).resolve().parent.parent
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reqlib.baseline import check_baseline  # noqa: E402
+from reqlib.build import compile_errors, compile_release, load_results  # noqa: E402
 from reqlib.checks import check_inbox, check_requirements  # noqa: E402
-from reqlib.report import _baseline_ids, check_pr, finding_path, hashes  # noqa: E402
+from reqlib.gitutil import read_tree  # noqa: E402
+from reqlib.model import _join  # noqa: E402
+from reqlib.report import _baseline_ids, check_pr, finding_path, hashes, set_hash  # noqa: E402
 from reqlib.model import (ParseError, load_config, load_glossary, load_requirements,  # noqa: E402
                           load_smells, load_team)
 from reqlib.votes import start, tally  # noqa: E402
@@ -74,6 +77,30 @@ def cmd_tally(args) -> int:
     return 1 if r["errors"] else 0
 
 
+def cmd_compile(args) -> int:
+    reqs, issues = load_requirements(REPO, REQ_ROOT)
+    issues = [i for i in issues if i.level == "error"] + compile_errors(reqs, args.release)
+    if issues:
+        print("\n".join("error: %s: %s" % (i.where, i.message) for i in issues))
+        return 1
+    try:
+        base = set_hash(read_tree(REPO, "HEAD", _join(REQ_ROOT, "reqs")))
+        text = compile_release(reqs, load_results(REPO, REQ_ROOT), args.release, base)
+    except (ValueError, ParseError) as e:
+        print("error: %s: %s" % (args.release, e))
+        return 1
+    if args.stdout:
+        sys.stdout.flush()
+        sys.stdout.buffer.write(text.encode("utf-8"))  # bytes: no CRLF translation on Windows
+        return 0
+    out = REPO / _join(REQ_ROOT, "releases", args.release + ".md")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(str(out), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    print("wrote %s" % out.relative_to(REPO).as_posix())
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     for s in (sys.stdout, sys.stderr):
         s.reconfigure(encoding="utf-8", errors="replace")
@@ -97,6 +124,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     mode.add_argument("--close", action="store_true", help="close the round and write the result")
     t.add_argument("--today", type=date.fromisoformat, help="YYYY-MM-DD (default: today)")
     t.set_defaults(fn=cmd_tally)
+    co = sub.add_parser("compile", help="compile a release into one Markdown file")
+    co.add_argument("--release", required=True)
+    co.add_argument("--stdout", action="store_true")
+    co.set_defaults(fn=cmd_compile)
     args = ap.parse_args(argv)
     return args.fn(args)
 

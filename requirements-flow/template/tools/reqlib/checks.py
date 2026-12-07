@@ -19,6 +19,10 @@ def _refs(r: Requirement) -> List[str]:
     return [x.strip() for x in r.supersedes.split(",") if x.strip()]
 
 
+def has_open_question(r: Requirement) -> bool:
+    return any(i.startswith("[ ]") for i in list_items(r.sections.get("Open questions", "")))
+
+
 def find_cycles(reqs: List[Requirement]) -> List[List[str]]:
     deps: Dict[str, List[str]] = {}
     for r in reqs:
@@ -90,7 +94,7 @@ def check_requirements(reqs: List[Requirement], team: List[Member], glossary: di
         if r.status in ("approved", "in-progress", "done"):
             if not r.release:
                 err(r, "status %s requires a release" % r.status)
-            if any(i.startswith("[ ]") for i in list_items(r.sections.get("Open questions", ""))):
+            if has_open_question(r):
                 err(r, "unanswered open questions (unchecked '- [ ]')")
             if not list_items(r.sections.get("Acceptance criteria", "")):
                 err(r, "status %s requires acceptance criteria" % r.status)
