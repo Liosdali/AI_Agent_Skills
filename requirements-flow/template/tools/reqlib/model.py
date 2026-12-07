@@ -26,35 +26,49 @@ def read_text(path: Path) -> str:
 
 def _unquote(s: str) -> str:
     s = s.strip()
-    if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
+    if len(s) >= 2 and s[0] == '"' and s.find('"', 1) == len(s) - 1:
         return s[1:-1]
     return s
 
 
-def split_list(raw: str) -> List[str]:
+def _unquoted_positions(raw: str, in_list: bool):
+    """Yield (index, char) for chars outside quotes. A quote opens only as the
+    first non-space char of the value (or of a list item); elsewhere '"' is
+    an ordinary character."""
     # shortcut: no escape for '"' inside quotes; add one if a team needs it
-    items: List[str] = []
-    cur: List[str] = []
     quoted = False
-    for ch in raw:
-        if ch == '"':
-            quoted = not quoted
-        if ch == "," and not quoted:
-            items.append("".join(cur))
-            cur = []
-        else:
-            cur.append(ch)
-    items.append("".join(cur))
+    at_start = True
+    for i, ch in enumerate(raw):
+        if quoted:
+            quoted = ch != '"'
+            continue
+        if ch == '"' and at_start:
+            quoted = True
+            at_start = False
+            continue
+        if ch == "," and in_list:
+            at_start = True
+        elif not ch.isspace():
+            at_start = False
+        yield i, ch
+
+
+def split_list(raw: str) -> List[str]:
+    items: List[str] = []
+    last = 0
+    for i, ch in _unquoted_positions(raw, True):
+        if ch == ",":
+            items.append(raw[last:i])
+            last = i + 1
+    items.append(raw[last:])
     return [u for u in (_unquote(i) for i in items) if u]
 
 
 def _cut_comment(raw: str) -> str:
     raw = " " + raw
-    quoted = False
-    for i, ch in enumerate(raw):
-        if ch == '"':
-            quoted = not quoted
-        elif ch == "#" and not quoted and raw[i - 1].isspace():
+    in_list = raw.strip().startswith("[")
+    for i, ch in _unquoted_positions(raw, in_list):
+        if ch == "#" and raw[i - 1].isspace():
             return raw[:i].strip()
     return raw.strip()
 

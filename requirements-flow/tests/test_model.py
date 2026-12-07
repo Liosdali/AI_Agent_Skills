@@ -63,6 +63,12 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(_value(" [a, b]"), ["a", "b"])
         self.assertEqual(_value(" x#y"), "x#y")
 
+    def test_stray_quote_is_ordinary_text(self):
+        self.assertEqual(_value(' Resize 5" pipe  # note'), 'Resize 5" pipe')
+        self.assertEqual(_value(' [5" a, b]'), ['5" a', "b"])
+        self.assertEqual(_value(' "a # b"  # c'), "a # b")
+        self.assertEqual(_value(' ""'), "")
+
     def test_split_list(self):
         self.assertEqual(split_list('card, "bank, transfer" ,'), ["card", "bank, transfer"])
 
