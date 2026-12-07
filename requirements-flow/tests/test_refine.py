@@ -120,7 +120,8 @@ def issues(files):
     repo = make_repo(f)
     reqs, _ = load_requirements(repo, ".")
     refines, _ = load_refines(repo, ".")
-    return [i.where + ": " + i.message for i in check_refines(refines, reqs, load_team(repo, "."))]
+    return [i.where + ": " + i.message
+            for i in check_refines(refines, reqs, load_team(repo, "."), repo, ".")]
 
 
 def has(msgs, text):
@@ -211,6 +212,134 @@ class RefineChecks(unittest.TestCase):
         self.assertTrue(has(m, "unknown key 'colour'"), m)
         m = issues({"refine/pay.md": refine_for(["REQ-pay-refund-limit"]).replace("Refunds need a limit.", "")})
         self.assertTrue(has(m, "Request"), m)
+
+
+def team_node(audience="[ayse, mehmet]", policy="first", deadline="2026-12-20", answer=None, answers=(),
+              extra="", options="[a, b]"):
+    lines = ["## N1 \u00b7 A", "question: q?", "options: " + options]
+    if audience is not None:
+        lines.append("audience: " + audience)
+    if policy is not None:
+        lines.append("policy: " + policy)
+    if deadline is not None:
+        lines.append("deadline: " + deadline)
+    if answer is not None:
+        lines.append("answer: " + answer)
+    if extra:
+        lines.append(extra)
+    lines.append("reqs: [REQ-pay-refund-limit]")
+    lines += ["- %s: %s (source: %s)" % (h, t, s) for h, t, s in answers]
+    return "\n".join(lines) + "\n"
+
+
+def team_issues(node, extra_files=None, status="open"):
+    f = {"refine/pay.md": tree(node, status)}
+    f.update(extra_files or {})
+    return issues(f)
+
+
+class TeamNodes(unittest.TestCase):
+    def test_audience_must_be_handles(self):
+        self.assertEqual(team_issues(team_node()), [])
+        m = team_issues(team_node(audience="[team]"))
+        self.assertTrue(has(m, "team is expanded when the node is written"), m)
+        m = team_issues(team_node(audience="[ayse, bob]"))
+        self.assertTrue(has(m, "'bob' is not in team.md"), m)
+        m = team_issues(team_node(audience="[]"))
+        self.assertTrue(has(m, "audience must list"), m)
+        m = team_issues(team_node(extra="owner: ayse\nby: ayse\nsource: user"))
+        self.assertTrue(has(m, "not used with audience"), m)
+
+    def test_policy_and_deadline_formats(self):
+        for bad in ("some", "quorum-0", "quorum-3", "quorum-x"):
+            m = team_issues(team_node(policy=bad))
+            self.assertTrue(has(m, "policy"), (bad, m))
+        for good in ("first", "quorum-1", "quorum-2", "all"):
+            self.assertEqual(team_issues(team_node(policy=good)), [], good)
+        self.assertTrue(has(team_issues(team_node(policy=None)), "policy is required"))
+        self.assertTrue(has(team_issues(team_node(deadline=None)), "deadline is required"))
+        for bad in ("20-12-2026", "2026-13-40", "soon"):
+            self.assertTrue(has(team_issues(team_node(deadline=bad)), "deadline"), bad)
+        self.assertEqual(team_issues(team_node(deadline="2020-01-01")), [])  # never compared with today
+
+    def test_first_quorum_all_resolution(self):
+        a, m_, z = ("ayse", "a", "suggestion"), ("mehmet", "a", "suggestion"), ("zeynep", "a", "suggestion")
+        cases = [  # (audience, policy, answers, answer, error text or None)
+            ("[ayse, mehmet]", "first", [], "a", "policy is not met"),
+            ("[ayse, mehmet]", "first", [a], "a", None),
+            ("[ayse, mehmet]", "first", [a], None, None),
+            ("[ayse, mehmet, zeynep]", "quorum-2", [a], "a", "policy is not met"),
+            ("[ayse, mehmet, zeynep]", "quorum-2", [a, m_], "a", None),
+            ("[ayse, mehmet]", "all", [a], "a", "policy is not met"),
+            ("[ayse, mehmet]", "all", [a, m_], "a", None),
+            ("[ayse, mehmet, zeynep]", "all", [a, m_, z], "a", None),
+        ]
+        for aud, pol, ans, final, want in cases:
+            m = team_issues(team_node(audience=aud, policy=pol, answers=ans, answer=final))
+            if want:
+                self.assertTrue(has(m, want), (aud, pol, m))
+            else:
+                self.assertEqual(m, [], (aud, pol))
+
+    def test_answer_lines(self):
+        m = team_issues(team_node(answers=[("zeynep", "a", "user")]))
+        self.assertTrue(has(m, "zeynep is not in the audience"), m)
+        m = team_issues(team_node(answers=[("ayse", "a", "user"), ("ayse", "b", "user")]))
+        self.assertTrue(has(m, "more than one answer from ayse"), m)
+        m = team_issues(team_node(answers=[("ayse", "c", "suggestion")]))
+        self.assertTrue(has(m, "answer 'c' from ayse is not in options"), m)
+        self.assertEqual(team_issues(team_node(answers=[("ayse", "c", "user")])), [])
+
+    def test_closed_with_missing_must_match(self):
+        a = ("ayse", "a", "user")
+        ok = team_node(policy="all", answers=[a], answer="a", extra="closed_with_missing: [mehmet]")
+        self.assertEqual(team_issues(ok), [])
+        for wrong in ("[zeynep]", "[ayse, mehmet]", "[]"):
+            m = team_issues(team_node(policy="all", answers=[a], answer="a",
+                                      extra="closed_with_missing: " + wrong))
+            self.assertTrue(has(m, "closed_with_missing"), (wrong, m))
+        m = team_issues(team_node(policy="first", answers=[a], extra="closed_with_missing: [mehmet]"))
+        self.assertTrue(has(m, "only with policy all"), m)
+
+    def test_agreed_answer_must_match(self):
+        two = [("ayse", "a, b", "user"), ("mehmet", " a, b ", "user")]
+        self.assertEqual(team_issues(team_node(answers=two, answer="a, b")), [])
+        m = team_issues(team_node(answers=two, answer="a"))
+        self.assertTrue(has(m, "agreed answer 'a, b'"), m)
+
+    def test_disagreement_needs_vote(self):
+        diff = [("ayse", "a", "user"), ("mehmet", "b", "user")]
+        self.assertEqual(team_issues(team_node(answers=diff, policy="all")), [])
+        m = team_issues(team_node(answers=diff, policy="all", answer="a"))
+        self.assertTrue(has(m, "decision: vote: CONFLICT-<slug>"), m)
+        m = team_issues(team_node(answers=diff, policy="all", answer="a", extra="decision: merge"))
+        self.assertTrue(has(m, "decision: vote: CONFLICT-<slug>"), m)
+
+    def test_answer_follows_vote_winner(self):
+        diff = [("ayse", "a", "user"), ("mehmet", "b", "user")]
+        opts = "---\noptions: [A, B]\n---\n# Options\n\n## A\naffects: []\nanswer: a\n\n## B\naffects: []\nanswer: b\n"
+
+        def res(status, winner):
+            return "---\nconflict: CONFLICT-x\nstatus: %s\nround: 1\nwinner: %s\nreview_required: []\n---\n# R\n" % (
+                status, winner)
+
+        def files(status="decided", winner="B"):
+            return {"decisions/CONFLICT-x/options.md": opts, "decisions/CONFLICT-x/result.md": res(status, winner)}
+
+        def node(answer):
+            return team_node(answers=diff, policy="all", answer=answer, extra="decision: vote: CONFLICT-x")
+
+        self.assertEqual(team_issues(node("b"), files()), [])
+        m = team_issues(node("a"), files())
+        self.assertTrue(has(m, "winner B"), m)
+        m = team_issues(node("b"), files("tied", ""))
+        self.assertTrue(has(m, "not decided"), m)
+        m = team_issues(node("b"), {"decisions/CONFLICT-x/options.md": opts})
+        self.assertTrue(has(m, "no result"), m)
+        m = team_issues(node("b"))
+        self.assertTrue(has(m, "CONFLICT-x"), m)
+        m = team_issues(node("b").replace("CONFLICT-x", "nonsense"))
+        self.assertTrue(has(m, "decision"), m)
 
 
 if __name__ == "__main__":

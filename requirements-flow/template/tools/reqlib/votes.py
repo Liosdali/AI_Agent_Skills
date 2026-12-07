@@ -143,6 +143,18 @@ def _options(folder: Path) -> Tuple[List[str], Dict[str, List[str]]]:
     return opts, affects
 
 
+def option_answers(folder: Path) -> Dict[str, str]:
+    """The `answer:` line of each option section in options.md (options without one are left out)."""
+    _, body = _frontmatter(folder / "options.md", "write the options first (req-decide)")
+    out: Dict[str, str] = {}
+    for option, sec in parse_sections(body).items():
+        for line in sec.split("\n"):
+            if line.startswith("answer:"):
+                out[option] = line[len("answer:"):].strip()
+                break
+    return out
+
+
 def _write(path: Path, text: str) -> None:
     with open(str(path), "w", encoding="utf-8", newline="\n") as fh:  # write_text(newline=) is 3.10+
         fh.write(text)

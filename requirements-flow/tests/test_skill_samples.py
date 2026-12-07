@@ -66,7 +66,7 @@ class SkillSampleTest(unittest.TestCase):
         reqs, load_issues = load_requirements(repo, ".")
         refines, refine_load_issues = load_refines(repo, ".")
         team = load_team(repo, ".")
-        issues = load_issues + refine_load_issues + check_refines(refines, reqs, team) + check_requirements(
+        issues = load_issues + refine_load_issues + check_refines(refines, reqs, team, repo, ".") + check_requirements(
             reqs, team, load_glossary(repo, "."), load_smells(repo, ".", "en"), "en")
         self.assertEqual(["%s: %s: %s" % (i.level, i.where, i.message) for i in issues], [])
         # the sample keeps what it teaches: a closed two-node tree, a quoted colour, a change

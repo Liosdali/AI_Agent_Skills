@@ -42,7 +42,7 @@ def cmd_check(args) -> int:
         issues += check_requirements(reqs, team, load_glossary(REPO, REQ_ROOT),
                                      load_smells(REPO, REQ_ROOT, lang), lang, REQ_ROOT)
         refines, refine_issues = load_refines(REPO, REQ_ROOT)
-        issues += refine_issues + check_refines(refines, reqs, team)
+        issues += refine_issues + check_refines(refines, reqs, team, REPO, REQ_ROOT)
         issues += check_refine_baseline(REPO, REQ_ROOT, refines)
     except ParseError as e:  # team.md, glossary.md, req.config or a smell list; message starts with the file
         where, _, msg = str(e).partition(": ")
