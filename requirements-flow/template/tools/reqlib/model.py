@@ -122,6 +122,36 @@ def list_items(section: str) -> List[str]:
     return [l[2:].strip() for l in section.split("\n") if l.startswith("- ")]
 
 
+TEST_LAYERS = ("unit", "integration", "e2e", "manual")
+_AC_RE = re.compile(r"^\[AC(\d+)\]\s+(.+?)\s+\(test:\s*([^)]*?)\s*\)$")
+
+
+@dataclass
+class AC:
+    n: int
+    text: str
+    layer: str
+
+
+def parse_acs(section: str) -> Tuple[List[AC], List[str]]:
+    acs: List[AC] = []
+    problems: List[str] = []
+    for item in list_items(section):
+        m = _AC_RE.match(item)
+        if not m:
+            problems.append("acceptance criterion '%s' must look like '[AC<n>] <text> (test: %s)'"
+                            % (item, "|".join(TEST_LAYERS)))
+        elif m.group(3) not in TEST_LAYERS:
+            problems.append("acceptance criterion AC%s has unknown test layer '%s' (allowed: %s)"
+                            % (m.group(1), m.group(3), ", ".join(TEST_LAYERS)))
+        elif acs and int(m.group(1)) <= acs[-1].n:
+            problems.append("acceptance criterion AC%s is not in ascending order after AC%d"
+                            % (m.group(1), acs[-1].n))
+        else:
+            acs.append(AC(int(m.group(1)), m.group(2), m.group(3)))
+    return acs, problems
+
+
 @dataclass
 class Requirement:
     path: str
@@ -139,6 +169,9 @@ class Requirement:
     release = property(lambda s: s._s("release"))
     supersedes = property(lambda s: s._s("supersedes"))
     review_by = property(lambda s: s._s("review_by"))
+    size = property(lambda s: s._s("size"))
+    refine = property(lambda s: s._s("refine"))
+    screen = property(lambda s: s._s("screen"))
 
     @property
     def depends_on(self) -> List[str]:

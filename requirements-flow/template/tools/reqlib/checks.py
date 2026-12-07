@@ -4,13 +4,19 @@ import re
 from pathlib import Path
 from typing import Dict, List
 
-from .model import Issue, Member, ParseError, Requirement, _join, fold, list_items, read_text
+from .model import (TEST_LAYERS, Issue, Member, ParseError, Requirement, _join, fold, list_items,
+                    parse_acs, read_text)
 
-REQUIRED = ("id", "title", "area", "type", "status", "author", "source")
+REQUIRED = ("id", "title", "area", "type", "status", "author", "source", "size", "refine")
 ENUMS = {
     "type": ("functional", "quality", "constraint"),
     "status": ("draft", "approved", "in-progress", "done", "cancelled", "superseded"),
 }
+SIZES = ("XS", "S", "M", "L", "XL")
+READY_SIZES = ("XS", "S")
+REFINE_REF = re.compile(r"^RF-[a-z0-9]+(-[a-z0-9]+)*#N\d+$")
+SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
+MAX_WORDS = 30
 ID_RE = re.compile(r"^REQ-[a-z0-9]+(-[a-z0-9]+)+$")
 EARS = {"en": re.compile(r"(?i)\bshall\b"), "tr": re.compile(r"(?i)\w+(meli|malı)(dir|dır)?\b")}
 
@@ -69,6 +75,12 @@ def check_requirements(reqs: List[Requirement], team: List[Member], glossary: di
         for k, allowed in ENUMS.items():
             if r._s(k) and r._s(k) not in allowed:
                 err(r, "bad %s '%s' (allowed: %s)" % (k, r._s(k), ", ".join(allowed)))
+        if r.size and r.size not in SIZES:
+            err(r, "bad size '%s' (allowed: %s)" % (r.size, ", ".join(SIZES)))
+        if r.refine and not REFINE_REF.match(r.refine):
+            err(r, "bad refine '%s' (expected RF-<slug>#N<k>)" % r.refine)
+        for problem in parse_acs(r.sections.get("Acceptance criteria", ""))[1]:
+            err(r, problem)
         if r.id:
             if r.id != Path(r.path).stem:
                 err(r, "id '%s' does not match file name" % r.id)
@@ -96,6 +108,8 @@ def check_requirements(reqs: List[Requirement], team: List[Member], glossary: di
         if r.status in ("approved", "in-progress", "done"):
             if not r.release:
                 err(r, "status %s requires a release" % r.status)
+            if r.size in SIZES and r.size not in READY_SIZES:
+                err(r, "size %s is too large for %s; split it" % (r.size, r.status))
             if has_open_question(r):
                 err(r, "unanswered open questions (unchecked '- [ ]')")
             if not list_items(r.sections.get("Acceptance criteria", "")):
@@ -108,6 +122,12 @@ def check_requirements(reqs: List[Requirement], team: List[Member], glossary: di
                 err(r, "forbidden term '%s'; use '%s'" % (w, preferred))
         for w in _words(text, smells, lang):
             out.append(Issue("warning", r.path, "vague word '%s'" % w))
+        n_words = len(stmt.split())
+        if n_words > MAX_WORDS:
+            out.append(Issue("warning", r.path, "statement has %d words (over %d); tighten or split it"
+                             % (n_words, MAX_WORDS)))
+        if len(SENTENCE_END.findall(stmt.strip())) > 1:
+            out.append(Issue("warning", r.path, "statement should be one sentence"))
         if not EARS.get(lang, EARS["en"]).search(stmt):
             out.append(Issue("warning", r.path, "statement does not follow the EARS pattern (%s)" % lang))
 

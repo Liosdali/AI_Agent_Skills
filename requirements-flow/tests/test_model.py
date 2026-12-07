@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from helpers import base_files, make_repo, req_text
-from reqlib.model import (ParseError, fold, load_glossary, load_requirements,
+from reqlib.model import (AC, ParseError, parse_acs, fold, load_glossary, load_requirements,
                           load_team, parse_frontmatter, parse_sections, read_text,
                           split_list, _value)
 
@@ -75,6 +75,10 @@ class ModelTest(unittest.TestCase):
 
     def test_split_list(self):
         self.assertEqual(split_list('card, "bank, transfer" ,'), ["card", "bank, transfer"])
+
+    def test_parse_acs(self):
+        self.assertEqual(parse_acs("- [AC1] a (test: unit)\n- [AC2] b (test: manual)")[0],
+                         [AC(1, "a", "unit"), AC(2, "b", "manual")])
 
 
 if __name__ == "__main__":

@@ -31,6 +31,39 @@ class ChecksTest(unittest.TestCase):
     def test_clean_requirement_has_no_issues(self):
         self.assertEqual(run_checks({"reqs/pay/REQ-pay-refund-limit.md": req_text()}), [])
 
+    def test_v2_requirement_is_clean(self):
+        self.assertEqual(run_checks({"reqs/pay/REQ-pay-refund-limit.md": req_text()}), [])
+
+    def test_size_and_refine_required(self):
+        errs = msgs(run_checks({"reqs/pay/REQ-pay-refund-limit.md": req_text(size=None, refine=None)}), "error")
+        self.assertTrue(any("'size'" in m for m in errs))
+        self.assertTrue(any("'refine'" in m for m in errs))
+
+    def test_bad_size_and_refine_format(self):
+        errs = msgs(run_checks({"reqs/pay/REQ-pay-refund-limit.md": req_text(size="XXL", refine="shop#3")}), "error")
+        self.assertEqual(len(errs), 2)
+
+    def test_approved_requires_small_size(self):
+        errs = msgs(run_checks({"reqs/pay/REQ-pay-refund-limit.md": req_text(
+            status="approved", release="2026-S50", size="M")}), "error")
+        self.assertTrue(any("too large" in m for m in errs))
+
+    def test_ac_label_and_layer_required(self):
+        for crit in ("- Given x, when y, then z.",
+                     "- [AC1] a (test: unit)\n- [AC1] b (test: e2e)",
+                     "- [AC1] a (test: smoke)"):
+            errs = msgs(run_checks({"reqs/pay/REQ-pay-refund-limit.md": req_text(criteria=crit)}), "error")
+            self.assertEqual(len(errs), 1, crit)
+
+    def test_statement_style_warnings(self):
+        def warns(stmt):
+            return msgs(run_checks({"reqs/pay/REQ-pay-refund-limit.md": req_text(statement=stmt)}), "warning")
+        long = "The system shall " + " ".join(["word"] * 28) + "."
+        self.assertEqual(len(long.split()), 31)
+        self.assertTrue(any("31 words" in m for m in warns(long)))
+        self.assertTrue(any("one sentence" in m for m in warns("The system shall a. The system shall b.")))
+        self.assertFalse(any("one sentence" in m for m in warns("The system shall charge 120.00 TRY.")))
+
     def test_id_must_match_file_and_area(self):
         issues = run_checks({"reqs/pay/REQ-pay-x.md": req_text(id="REQ-ops-y", area="ops")})
         errs = " ".join(msgs(issues, "error"))

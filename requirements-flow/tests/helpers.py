@@ -26,7 +26,9 @@ def req_text(**kw) -> str:
         "author": "ayse",
         "source": "inbox/ayse-2026-12-07.md#L1",
         "statement": "When a refund is requested, the system shall reject refunds above the order total.",
-        "criterion": "Given an order of 10, when a refund of 11 is requested, then it is rejected.",
+        "criterion": "[AC1] Given an order of 10, when a refund of 11 is requested, then it is rejected. (test: unit)",
+        "size": "S",
+        "refine": "RF-pay#N1",
         "open": "",
     }
     f.update(kw)
@@ -34,9 +36,10 @@ def req_text(**kw) -> str:
         f["open"] = f["questions"]
     crit = f["criteria"] if "criteria" in f else "- " + f["criterion"]
     extra = "".join(f"{k}: {f[k]}\n" for k in ("release", "depends_on", "supersedes") if k in f)
+    v2 = "".join(f"{k}: {f[k]}\n" for k in ("size", "screen", "refine") if f.get(k) is not None)
     return (
         f"---\nid: {f['id']}\ntitle: {f['title']}\narea: {f['area']}\ntype: {f['type']}\n"
-        f"status: {f['status']}\nauthor: {f['author']}\nsource: {f['source']}\n{extra}---\n"
+        f"status: {f['status']}\nauthor: {f['author']}\nsource: {f['source']}\n{v2}{extra}---\n"
         f"## Statement\n{f['statement']}\n\n## Acceptance criteria\n{crit}\n\n"
         f"## Open questions\n{f['open']}\n"
     )
