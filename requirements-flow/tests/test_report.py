@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+import unittest
+
+from helpers import base_files, git, make_repo, req_text, write
+from reqlib.model import Requirement, load_requirements
+from reqlib.report import check_pr, finding_path, hashes, parse_report, report_name, set_hash
+
+REPORT_TWO_FINDINGS = """---
+base_ref: main
+base_hash: aaa
+head_hash: bbb
+open_prs: none
+---
+# Comparison
+
+### F1 · overlap
+ids: [REQ-pay-a, REQ-pay-c]
+path: light
+decision: merge
+
+### F2 · conflict
+ids: [REQ-pay-d]
+path: full
+decision: vote: CONFLICT-refund
+"""
+
+
+def report_text(base_hash, head_hash, findings=""):
+    return "---\nbase_ref: main\nbase_hash: %s\nhead_hash: %s\nopen_prs: none\n---\n%s" % (
+        base_hash, head_hash, findings)
+
+
+def finding(ids, path, decision, fid="F1", kind="overlap"):
+    return "### %s · %s\nids: [%s]\npath: %s\ndecision: %s\n" % (fid, kind, ", ".join(ids), path, decision)
+
+
+def req(id_, **kw):
+    return req_text(id=id_, **kw)
+
+
+class PureTests(unittest.TestCase):
+    def test_hash_ignores_crlf_and_order(self):
+        self.assertEqual(set_hash({"b": b"x\r\n", "a": b"y\n"}), set_hash({"a": b"y\n", "b": b"x\n"}))
+
+    def test_hash_changes_with_path(self):
+        self.assertNotEqual(set_hash({"a": b"x"}), set_hash({"b": b"x"}))
+
+    def test_report_name(self):
+        self.assertEqual(report_name("feat/pay-refund"), "feat-pay-refund.md")
+
+    def test_parse_report_findings(self):
+        r = parse_report(REPORT_TWO_FINDINGS)
+        self.assertEqual([(f.fid, f.kind, f.decision) for f in r.findings],
+                         [("F1", "overlap", "merge"), ("F2", "conflict", "vote: CONFLICT-refund")])
+        self.assertEqual(r.findings[0].ids, ["REQ-pay-a", "REQ-pay-c"])
+        self.assertEqual((r.base_ref, r.base_hash, r.head_hash), ("main", "aaa", "bbb"))
+
+    def test_finding_path(self):
+        reqs = [Requirement("a", {"id": "REQ-pay-a", "status": "draft"}),
+                Requirement("b", {"id": "REQ-pay-b", "status": "draft", "depends_on": ["REQ-pay-a"]}),
+                Requirement("c", {"id": "REQ-pay-c", "status": "draft"}),
+                Requirement("e", {"id": "REQ-pay-e", "status": "in-progress"})]
+        self.assertEqual(finding_path(["REQ-pay-a"], reqs, set()), "full")
+        self.assertEqual(finding_path(["REQ-pay-d"], reqs, {"REQ-pay-d"}), "full")
+        self.assertEqual(finding_path(["REQ-pay-e"], reqs, set()), "full")
+        self.assertEqual(finding_path(["REQ-pay-c"], reqs, set()), "light")
+
+
+class PrTests(unittest.TestCase):
+    def setUp(self):
+        files = dict(base_files())
+        files["reqs/REQ-pay-d.md"] = req("REQ-pay-d")
+        self.repo = make_repo(files)
+        git(self.repo, "checkout", "-b", "feat/x")
+
+    def commit(self, files):
+        for k, v in files.items():
+            write(self.repo, k, v)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-m", "c")
+
+    def pr(self, base="main"):
+        reqs, _ = load_requirements(self.repo, ".")
+        return check_pr(self.repo, ".", base, reqs)
+
+    def good_report(self, findings=""):
+        b, h = hashes(self.repo, ".", "main")
+        return {"reports/feat-x.md": report_text(b, h, findings)}
+
+    def test_pr_requires_report(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.assertTrue(any("reports/" in i.message for i in self.pr()))
+
+    def test_pr_stale_report(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.commit(self.good_report())
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a", title="Other")})
+        self.assertTrue(any("stale" in i.message for i in self.pr()))
+
+    def test_pr_fresh_report_with_light_decision(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.commit(self.good_report(finding(["REQ-pay-a"], "light", "merge")))
+        self.assertEqual(self.pr(), [])
+
+    def test_pr_wrong_path_reported(self):
+        git(self.repo, "tag", "req/v1", "main")
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.commit(self.good_report(finding(["REQ-pay-d"], "light", "merge")))
+        self.assertTrue(any("expected 'full'" in i.message for i in self.pr()))
+
+    def test_pr_full_finding_needs_vote(self):
+        git(self.repo, "tag", "req/v1", "main")
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.commit(self.good_report(finding(["REQ-pay-d"], "full", "merge")))
+        self.assertTrue(any("vote" in i.message for i in self.pr()))
+        self.commit({"reports/feat-x.md": self.good_report(
+            finding(["REQ-pay-d"], "full", "vote: CONFLICT-refund"))["reports/feat-x.md"]})
+        self.assertEqual(self.pr(), [])
+
+    def test_pr_empty_decision(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.commit(self.good_report(finding(["REQ-pay-a"], "light", "")))
+        self.assertTrue(any("decision" in i.message for i in self.pr()))
+
+    def test_pr_missing_base_ref(self):
+        self.assertIn("fetch-depth: 0", self.pr("origin/nope")[0].message)
+
+    def test_pr_deleted_requirement(self):
+        git(self.repo, "rm", "-q", "reqs/REQ-pay-d.md")
+        git(self.repo, "commit", "-m", "rm")
+        self.assertTrue(any("never deleted" in i.message for i in self.pr()))
+
+    def test_pr_no_req_changes_no_report_needed(self):
+        self.commit({"inbox/ayse-2026-12-07.md": "note\n"})
+        self.assertEqual(self.pr(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

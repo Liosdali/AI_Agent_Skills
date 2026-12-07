@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from .gitutil import changed_files, current_branch, git, latest_baseline_tag, read_tree, ref_exists
+from .model import Issue, ParseError, Requirement, _join, _value, parse_frontmatter, read_text
+
+_HEADING = re.compile(r"^### (F\d+) · (duplicate|overlap|conflict|dependency)$")
+_VOTE = re.compile(r"^vote: CONFLICT-[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def set_hash(files: Dict[str, bytes]) -> str:
+    h = hashlib.sha256()
+    for p in sorted(files):
+        h.update(p.encode() + b"\0" + files[p].replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()
+
+
+def report_name(branch: str) -> str:
+    return branch.replace("/", "-") + ".md"
+
+
+@dataclass
+class Finding:
+    fid: str
+    kind: str
+    ids: List[str]
+    path: str
+    decision: str
+
+
+@dataclass
+class Report:
+    base_ref: str
+    base_hash: str
+    head_hash: str
+    open_prs: object
+    findings: List[Finding]
+
+
+def parse_report(text: str) -> Report:
+    fm, body = parse_frontmatter(text)
+    findings: List[Finding] = []
+    cur: Optional[dict] = None
+    for line in body.split("\n"):
+        if line.startswith("###"):
+            m = _HEADING.match(line.rstrip())
+            cur = {"fid": m.group(1), "kind": m.group(2)} if m else None
+            if cur is not None:
+                findings.append(Finding(cur["fid"], cur["kind"], [], "", ""))
+        elif cur is not None:
+            key, sep, raw = line.partition(":")
+            if sep and key.strip() in ("ids", "path", "decision"):
+                f = findings[-1]
+                v = _value(raw)
+                if key.strip() == "ids":
+                    f.ids = v if isinstance(v, list) else ([v] if v else [])
+                else:
+                    setattr(f, key.strip(), v if isinstance(v, str) else ",".join(v))
+    return Report(str(fm.get("base_ref", "")), str(fm.get("base_hash", "")), str(fm.get("head_hash", "")),
+                  fm.get("open_prs", ""), findings)
+
+
+def finding_path(ids: List[str], reqs: List[Requirement], baseline_ids: set) -> str:
+    for i in ids:
+        if i in baseline_ids:
+            return "full"
+        if any(r.id == i and r.status in ("in-progress", "done") for r in reqs):
+            return "full"
+        if any(i in r.depends_on for r in reqs if r.id != i):
+            return "full"
+    return "light"
+
+
+def _req_files(repo: Path, req_root: str, base: str) -> Tuple[List[str], List[str]]:
+    changed, deleted = changed_files(repo, base, _join(req_root, "reqs"))
+    return changed, deleted
+
+
+def hashes(repo: Path, req_root: str, base: str) -> Tuple[str, str]:
+    changed, _ = _req_files(repo, req_root, base)
+    head = {p: git(repo, "show", "HEAD:" + p) for p in changed}
+    return set_hash(read_tree(repo, base, _join(req_root, "reqs"))), set_hash(head)
+
+
+def _baseline_ids(repo: Path, req_root: str) -> set:
+    tag = latest_baseline_tag(repo)
+    ids = set()
+    for blob in (read_tree(repo, tag, _join(req_root, "reqs")).values() if tag else []):
+        try:
+            ids.add(str(parse_frontmatter(blob.decode("utf-8-sig").replace("\r\n", "\n"))[0].get("id", "")))
+        except (ParseError, UnicodeDecodeError):
+            pass
+    return ids
+
+
+def check_decision(f: Finding, path: str) -> Optional[str]:
+    """Return an error message, or None if the decision is valid for the path."""
+    if not f.decision:
+        return "%s: decision is empty" % f.fid
+    if path == "full" and not _VOTE.match(f.decision):
+        return "%s: full-path finding needs 'vote: CONFLICT-<slug>'" % f.fid
+    return None
+
+
+def check_pr(repo: Path, req_root: str, base: str, reqs: List[Requirement]) -> List[Issue]:
+    if not ref_exists(repo, base):
+        return [Issue("error", "git", "base ref %s not found; fetch full history (fetch-depth: 0)" % base)]
+    changed, deleted = _req_files(repo, req_root, base)
+    issues = [Issue("error", p, "requirement files are never deleted") for p in deleted]
+    if not changed:
+        return issues
+    rel = _join(req_root, "reports", report_name(current_branch(repo)))
+    path = Path(repo) / rel
+    if not path.is_file():
+        return issues + [Issue("error", rel, "comparison report missing in reports/; run req-compare")]
+    try:
+        rep = parse_report(read_text(path))
+    except ParseError as e:
+        return issues + [Issue("error", rel, str(e))]
+    if (rep.base_hash, rep.head_hash) != hashes(repo, req_root, base):
+        issues.append(Issue("error", rel, "report is stale; run req-compare again"))
+    baseline = _baseline_ids(repo, req_root)
+    for f in rep.findings:
+        want = finding_path(f.ids, reqs, baseline)
+        if f.path != want:
+            issues.append(Issue("error", rel, "%s: path is '%s', expected '%s'" % (f.fid, f.path, want)))
+        msg = check_decision(f, want)
+        if msg:
+            issues.append(Issue("error", rel, msg))
+    return issues
