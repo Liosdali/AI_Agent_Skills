@@ -28,7 +28,7 @@ No other frontmatter key is allowed.
 | Key | When | Value |
 |---|---|---|
 | `question` | Always | One question, ending with `?` |
-| `options` | When you offer choices | A list of the offered answers |
+| `options` | When you offer choices | A list of the offered answers, of any length |
 | `recommended` | With `options` | A list; every item must also be in `options` |
 | `owner` | Node not answered | The `team.md` handle of the person who must answer |
 | `answer` | Node answered | The answer |
@@ -45,10 +45,10 @@ Delete `owner:` when the node gets its answer.
 ## Values
 
 - Lists are inline: `options: [card, bank transfer]`.
-- A `#` after a space starts a comment. A `,` separates list items, and also the parts of an unquoted answer.
+- A `#` after a space starts a comment. A `,` separates list items.
 - Put double quotes around a value or a list item that holds `#` or `,`: `answer: "#1A73E8"`, `options: ["Pay, then ship", "Ship first"]`. Without the quotes, `answer: #1A73E8` is an empty answer with a comment.
-- Several chosen options: `answer: card, bank transfer`. One chosen option that holds a comma: write it as a list, `answer: ["Pay, then ship"]`.
-- With `source: suggestion`, every part of the answer must be the exact text of an option.
+- With `source: suggestion`, every part of the answer must be the exact text of an option. The check splits an answer that is not a list at every `,`, also inside double quotes.
+- Several chosen options: `answer: card, bank transfer`. A chosen option that holds a comma: write the answer as a list, `answer: ["Pay, then ship"]` or `answer: ["Pay, then ship", card]`. `answer: "Pay, then ship"` fails the check.
 
 ## Rules the check enforces
 
@@ -166,7 +166,7 @@ size: S
 author: mehmet
 release: 2026-S50
 screen: orders/order-detail#summary
-refine: RF-order-pay#N1
+refine: RF-order-pay#N2
 depends_on: []
 supersedes:
 source: inbox/mehmet-2026-11-02.md#L3
@@ -187,7 +187,7 @@ While an order is unpaid, the system shall show a Pay now button with background
 ## Assumptions
 ```
 
-The old requirement keeps its link to its own closed tree, `refine/order-pay.md`. Mehmet answered in his own words, so the source is `user`. The answer holds `#` and `,`, so it is quoted:
+The old requirement keeps its link to its own closed tree, `refine/order-pay.md`. Like every tree, it starts with the scope question. Mehmet answered N2 in his own words, so its source is `user`. The answer holds `#` and `,`, so it is quoted:
 
 ```markdown
 ---
@@ -197,10 +197,21 @@ author: mehmet
 status: closed
 ---
 ## Request
-Users must be able to pay an unpaid order from the order detail page.
+Users must be able to pay an unpaid order.
 
-## N1 · Pay button
-question: Where does the user start the payment of an unpaid order?
+## N1 · Release scope
+question: Where can the user pay an unpaid order in this release?
+options: [on the order detail page, from a reminder email]
+recommended: [on the order detail page]
+answer: on the order detail page
+source: suggestion
+by: mehmet
+children: [N2]
+out_of_scope: [from a reminder email]
+
+## N2 · Pay button
+parent: N1
+question: Where on the order detail page does the user start the payment?
 options: [a button under the summary section, a button in the page header]
 recommended: [a button under the summary section]
 answer: "A grey button, #5F6368, under the summary section, labelled Pay now"

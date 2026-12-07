@@ -40,6 +40,7 @@ Files in this skill's folder:
    - `task`: work with no behaviour, such as "upgrade the library". It is skipped with a reason.
 3. Size is your estimate for the whole item: `XS`, `S`, `M`, `L` or `XL`. An item above `S` is split by the question rounds.
 4. Wait for the user's approval or corrections. Ask no question about content before the table is approved.
+5. Every row ends with a marker (steps 5 and 9). An item the user drops or rejects gets `→ skip: <reason>`, with the person's reason. Ask for it if they gave none.
 
 ### 4. Facts first
 
@@ -54,14 +55,14 @@ Look up what you can before you ask. Facts are your job; decisions are the perso
 1. Every approved item except a `task` gets a refine file (its question tree), even a one-line change. Create `<req-root>/refine/<slug>.md` as described in `refine-format.md`.
 2. Set `id: RF-<slug>`, `source:` the inbox item (`inbox/<file>#L<n>`), `author:` the requester's handle and `status: open`. Copy the item text unchanged under `## Request`.
 3. Append the marker `→ RF-<slug>` to the inbox item.
-4. Mark a `task` item `→ skip: <reason>`.
+4. Mark a `task` item, and an item the user dropped or rejected at triage, `→ skip: <reason>`.
 
 ### 6. Question rounds
 
 1. Write each question as a node before you ask it: `question:`, `options:`, `recommended:` and `owner:` (the handle of the person you ask).
-2. The frontier is every unanswered node whose parent is answered, plus an unanswered root. Ask the whole frontier in one round. Leave out nodes owned by someone who is not in this session.
-3. Number the questions. Give each question two to four options and one recommendation with a one-line reason. Put the recommended option first.
-4. In Claude Code, use the multiple-choice question tool (`AskUserQuestion`) when it is available. Always allow a free-text answer. If the tool takes fewer questions than the frontier holds, split the round over several calls.
+2. The frontier is every unanswered node whose parent is answered, plus an unanswered root. Ask the whole frontier in one round. Leave out nodes owned by someone who is not in this session. A new branch starts with its scope question (step 7).
+3. Number the questions. Give each question its options and one recommendation with a one-line reason. Put the recommended option first. `options:` in the file has no length limit.
+4. In Claude Code, use the multiple-choice question tool (`AskUserQuestion`) when it is available. Always allow a free-text answer. The tool's limits on options and questions apply only to what it shows: split a long option list over several tool questions, and a large round over several calls. The node keeps the full list.
 5. Take questions from the banks that fit the request:
    - `questions/product.md`: a product or a large feature.
    - `questions/ui.md`: anything on a screen.
@@ -69,19 +70,22 @@ Look up what you can before you ask. Facts are your job; decisions are the perso
    - `questions/access.md`: who may do it, roles, audit.
    - `questions/tech.md`: language, framework, database, hosting, third-party services.
    - `questions/quality.md`: measurable targets such as response time.
+
+   A bank option is a pattern, such as "a cloud provider, named". Turn it into a concrete value before you write `options:`. Quote any option that holds `,` or `#`.
 6. Skip a question when no answer would change what gets built.
 7. Let the depth follow the request. A narrow change needs one or two rounds. A product needs round after round, one area at a time.
 8. After each round, write each answer to its node: `answer:`, `source:` and `by:`. Delete `owner:`.
    - `source: suggestion`: the person chose one or more offered options. Write each option's exact text from `options:`, without labels such as "(recommended)".
    - `source: user`: the person answered in their own words, or changed an option's text.
    - `by:` is the handle of the person who answered.
-9. If the person does not know, keep the node open and set `owner:` to the person they name. If they name nobody, leave `owner:` out and report the node as "no owner".
+9. If the person does not know, keep the node open and set `owner:` to the person they name. If they name nobody, ask the user to name an owner. If there is still none, leave `owner:` out and report the node as "no owner" (step 10).
 10. Add the next nodes that the answers open (`children:` on the parent, `parent:` on the child). Continue until the frontier is empty or the user stops.
+11. If another answer makes a written node moot, ask the person. Then either answer the node with their words and `no_requirement: <reason>`, or delete it and its entry in the parent's `children:`. Delete a node only while the tree is open.
 
 ### 7. Scope
 
-1. Ask the scope question first on every branch: which parts of it belong in this release. Let the person choose several options. The recommendation is the smallest set that meets the need.
-2. Put each part the person defers into that node's `out_of_scope:` list, in the words of the option. Never drop a cut part without a record.
+1. Ask the scope question first on every branch: which parts of it belong in this release. List every part of the request as an option, however many there are. Let the person choose several options. The recommendation is the smallest set that meets the need.
+2. Every part ends up in `answer:` or in that node's `out_of_scope:` list, in the words of the option. Never drop a part without a record.
 3. Only parts of the requested work are cuts. An option that is simply not chosen in a detail question, such as a colour, is not a cut.
 4. Cut work comes back later through a new inbox item and a new refine file with `continues:` and `continues_item:` (see `refine-format.md`).
 
@@ -103,13 +107,13 @@ A node is a leaf when its answer states one behaviour or one constraint that one
 
 ### 9. Inbox markers
 
-1. Append only after the item text. Never change the item text.
+1. Append the marker after the item text. Never change the item text.
 2. While the tree has no requirement, the marker is `→ RF-<slug>`.
-3. Once leaves exist, the marker lists the tree's requirement IDs: `→ REQ-a, REQ-b`. Update the list when you add a leaf.
+3. Once leaves exist, the marker lists the tree's requirement IDs: `→ REQ-a, REQ-b`. Update the list when you add a leaf. Rewrite only the text after `→` that this skill appended.
 
 ### 10. Check
 
-Run `sh tools/req.sh check`. Fix your files until it has no errors. Unmarked inbox items only warn on commit, but the PR check fails on them. Do not change the check, the lists or the tools. If an error needs a person, such as a node without an owner, report it.
+Run `sh tools/req.sh check`. Fix your files until it has no errors. Unmarked inbox items only warn on commit, but the PR check fails on them. Do not change the check, the lists or the tools. If an error needs a person, report it in the summary. A node without an owner is such an error: tell the user that it blocks every commit in the repo, because the pre-commit hook runs `check`, until someone names an owner.
 
 ## Do not
 
@@ -130,5 +134,5 @@ Run `sh tools/req.sh check`. Fix your files until it has no errors. Unmarked inb
 
 End every session with this summary, in this order:
 1. Summary: three to five lines on what was asked, what was decided and what is left.
-2. Decisions needed: one line per open node, `RF-<slug>#N<k> · <question> · owner: <handle>`. Write "no owner" when there is none. Add each unchecked open question in a requirement with its owner.
+2. Decisions needed: one line per open node, `RF-<slug>#N<k> · <question> · owner: <handle>`. Write "no owner" when there is none, and say that it blocks commits. Add each unchecked open question in a requirement with its owner.
 3. Files: the inbox, refine and requirement files written or changed, the inbox lines marked and the check result.
