@@ -1,0 +1,22 @@
+name: Requirements
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  requirements:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Requirements check (pull request)
+        if: github.event_name == 'pull_request'
+        run: sh tools/req.sh check --base "origin/${{ github.base_ref }}"
+      - name: Requirements check (push)
+        if: github.event_name == 'push'
+        run: sh tools/req.sh check

@@ -1,0 +1,99 @@
+# AGENTS.md
+
+This file is binding for all AI agents working in this requirements repo. People write and decide; agents draft, check and compare.
+
+## This repo
+
+- Check: `sh tools/req.sh check`
+- Check in Windows PowerShell: `& "$env:ProgramFiles\Git\bin\sh.exe" tools/req.sh check`
+- Other commands (same prefix):
+  - `sh tools/req.sh compare-hash --base origin/main`
+  - `sh tools/req.sh path <ID...>`
+  - `sh tools/req.sh tally <CONFLICT> --start|--status|--close`
+  - `sh tools/req.sh compile --release <X>`
+- Language and vague-word lists: `req.config`, `smells-en.txt`, `smells-tr.txt`. Team and facilitator order: `team.md`. Terms: `glossary.md`.
+
+## Core rules
+
+### 1. Think Before Coding
+
+- Don't assume. If something is unclear, stop and ask.
+- Don't hide confusion. Name what's confusing.
+- Surface tradeoffs before you make the call.
+- Restate the assumption back so we know we agree.
+
+### 2. Simplicity First
+
+- Minimum text that states the requirement.
+- No speculative requirements. No flexibility nobody asked for.
+- One requirement, one file, one sentence.
+
+### 3. Surgical Changes
+
+- Touch only what you must to satisfy the request.
+- Don't reword or "improve" requirements nobody asked you to change.
+- If you notice a problem in an unrelated requirement, mention it. Do not fix it.
+
+### 4. Goal-Driven Execution
+
+- Turn the task into a checkable goal first. Run `check` after every change.
+- Loop until the check is clean. Do not declare done until it is.
+
+## Stages
+
+| # | Stage | Who | Exit condition |
+|---|---|---|---|
+| 1 | Intake: raw input copied verbatim into `inbox/` | Person | File committed |
+| 2 | Triage + write (`req-write`): each inbox line classed need / constraint / bug / task; needs and constraints become requirements; the inbox line gets an appended marker `→ REQ-x` or `→ skip: <reason>` | Agent | Every inbox item marked |
+| 3 | Clarify: open questions go to their owner; unanswered ones become recorded assumptions | People | No unchecked open question on approved requirements |
+| 4 | Self-check (`req-check`): script checks; agent reviews against ISO 29148 (necessary, singular, unambiguous, verifiable) and within-set duplicates/contradictions | Script + agent | Script clean |
+| 5 | Compare (`req-compare`): agent compares the PR's requirements with `main` and open PRs; writes `reports/<branch>.md` | Agent, CI verifies | Report present and fresh |
+| 6 | Settle + approve (`req-decide`): every finding gets a decision | People, script gates | All findings decided, one teammate approves the PR |
+| 7 | Compile + baseline (`req-compile`): `releases/<release>.md`, then tag `req/<release>` | Script | Compile passes |
+| ↺ | Change: a baselined requirement changes only through a new requirement with `supersedes:`; the old one becomes `superseded`; restart at stage 4 | Agent + people | New release file lists the change |
+
+## Requirement files
+
+- Start from `templates/requirement.md`. One requirement per file: `reqs/<area>/REQ-<area>-<slug>.md`.
+- Frontmatter is `key: value`, inline lists `[a, b]` and `#` comments (a space before `#`). Nothing else.
+- Statement: one sentence in one EARS pattern (When, While, If ... then, Where, or plain "The system shall"). Turkish repos use the Turkish forms listed in the template.
+- Files are never deleted: set `cancelled` or `superseded`.
+
+## Conflicts and votes
+
+- A finding's `decision:` is `merge | cancel | depend | accepted-difference` (light path) or `vote: CONFLICT-<slug>` (full path). `sh tools/req.sh path <ID...>` says which path applies.
+- Full path folder:
+
+```
+decisions/CONFLICT-<slug>/
+  options.md          agent: options A, B, ... with facts, no scores
+  facilitator.md      script: assigned facilitator
+  r1/<handle>.md      round 1 votes
+  summary-r1.md       script: distribution + objection/concern texts, no names
+  r2/<handle>.md      round 2 votes (if needed)
+  result.md           script: tally, winner, kept objections, review_by
+```
+
+- Vote file: frontmatter `voter: <handle>` and `round: <n>`, then one `## <option>` section per option with `grade: 0-5`. Grades: 5 full support, 4 support, 3 can accept, 2 concern (needs `reason:`), 1 objection (needs `consequence:`, `evidence:`, `alternative:`), 0 abstain.
+- Each person writes only their own vote file, on the PR's branch.
+- After a `tied` result, the facilitator starts a new conflict folder (for example `CONFLICT-<slug>-2`) with a merged option and points the finding's decision to it.
+
+## Never
+
+- Never commit or push without asking the user.
+- Never edit generated files: `result.md`, `summary-*.md`, `releases/**`.
+- Never edit `tools/**`, `.github/**`, `.githooks/**` or `.claude/settings.json`.
+- Never use `--no-verify`.
+- Never invent answers to open questions. Ask the owner, or record an assumption only when the user says so.
+- Never assign grades or vote for anyone. Never write another person's vote file.
+- Never edit `inbox/` text. Only append the `→ REQ-x` or `→ skip: <reason>` marker.
+- Never change `req.config`, `team.md`, `glossary.md` or the smell lists without asking the user.
+
+## If the check fails
+
+Fix the requirement to follow the rule. Do not change the check, the lists or the tools to pass. If the rule cannot be followed, stop and tell the user why.
+
+## Before finishing
+
+1. Run `sh tools/req.sh check`.
+2. Tell the user: the files changed, the check result, and any open question or finding that still needs a person.

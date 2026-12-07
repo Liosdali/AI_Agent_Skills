@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(tools/**)",
+      "Edit(.github/**)",
+      "Edit(.githooks/**)",
+      "Edit(.claude/settings.json)",
+      "Edit(**/decisions/*/result.md)",
+      "Edit(**/decisions/*/summary-*.md)",
+      "Edit(**/releases/**)",
+      "Bash(*--no-verify*)",
+      "PowerShell(*--no-verify*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/tools/req.sh\" check --hook",
+            "timeout": 60,
+            "statusMessage": "Requirements check"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -9,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import TOOLS, base_files, make_repo, req_text
+from helpers import TEMPLATE, TOOLS, base_files, git, make_repo, req_text
 
 
 def _repo(**kw) -> Path:
@@ -85,6 +86,30 @@ class CliTest(unittest.TestCase):
         code, out, err = _run([sh, "tools/req.sh", "check"], repo, env)
         self.assertEqual(code, 0, out + err)
         self.assertIn("Requirements check: 0 error(s)", out)
+
+    def test_fresh_template_passes_check(self):
+        sh = _find_sh()
+        if not sh:
+            self.skipTest("no sh available")
+        repo = Path(tempfile.mkdtemp(prefix="reqflow-tpl-")) / "r"
+        shutil.copytree(str(TEMPLATE), str(repo), ignore=shutil.ignore_patterns("__pycache__"))
+        git(repo, "init", "-b", "main")
+        with open(str(repo / "team.md"), "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("| ayse | Ayse | ayse@x.invalid |\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-m", "init")
+        code, out, err = _run([sh, "tools/req.sh", "check"], repo)
+        self.assertEqual(code, 0, out + err)
+
+    def test_template_requirement_frontmatter_parses(self):
+        from reqlib.model import parse_frontmatter
+        text = (TEMPLATE / "templates/requirement.md").read_text(encoding="utf-8")
+        self.assertTrue(parse_frontmatter(text))
+
+    def test_settings_json_is_valid_and_denies_tools(self):
+        s = json.loads((TEMPLATE / ".claude/settings.json").read_text(encoding="utf-8"))
+        self.assertIn("Edit(tools/**)", s["permissions"]["deny"])
+        self.assertIn("req.sh", s["hooks"]["PostToolUse"][0]["hooks"][0]["command"])
 
 
 if __name__ == "__main__":
