@@ -64,6 +64,26 @@ class CliTest(unittest.TestCase):
         code, _, _ = run_req(_repo(), "check", "--base", "main")
         self.assertEqual(code, 0)
 
+    def test_compile_rejects_bad_release_name(self):
+        repo = _repo()
+        for bad in ("../x", "a/b", "-x", ""):
+            code, out, _ = run_req(repo, "compile", "--release=" + bad)
+            self.assertEqual(code, 1, bad)
+            self.assertIn("error:", out)
+        self.assertFalse((repo / "x.md").exists())
+
+    def test_git_errors_are_reported(self):
+        code, out, _ = run_req(_repo(), "compare-hash", "--base", "nope")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("error: git: "), out)
+        plain = Path(tempfile.mkdtemp(prefix="reqflow-nogit-"))
+        shutil.copytree(str(TOOLS), str(plain / "tools"), ignore=shutil.ignore_patterns("__pycache__"))
+        for k, v in base_files().items():
+            (plain / k).write_text(v, encoding="utf-8")
+        code, out, _ = run_req(plain, "compile", "--release", "2026-S50")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("error: git: "), out)
+
     def test_turkish_output_survives_legacy_console(self):
         env = dict(os.environ, PYTHONUTF8="0")
         env.pop("PYTHONIOENCODING", None)

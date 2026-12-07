@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from helpers import base_files, git, make_repo, req_text, write
-from reqlib.model import Requirement, load_requirements
+from reqlib.model import ParseError, Requirement, load_requirements
 from reqlib.report import check_pr, finding_path, hashes, parse_report, report_name, set_hash
 
 REPORT_TWO_FINDINGS = """---
@@ -56,6 +56,15 @@ class PureTests(unittest.TestCase):
         self.assertEqual(r.findings[0].ids, ["REQ-pay-a", "REQ-pay-c"])
         self.assertEqual((r.base_ref, r.base_hash, r.head_hash), ("main", "aaa", "bbb"))
 
+    def test_parse_report_strict(self):
+        for bad in ("### F1 - conflict\nids: [REQ-pay-a]\npath: light\ndecision:\n",
+                    "### F1 · conflict\nids:\npath: light\ndecision:\n",
+                    "### F1 · conflict\nids: []\npath: light\ndecision:\n",
+                    "### F1 · conflict\nids: REQ-pay-a, REQ-pay-b\npath: light\ndecision:\n",
+                    "### F1 · conflict\npath: light\ndecision:\n"):
+            with self.assertRaises(ParseError, msg=bad):
+                parse_report(report_text("a", "b", bad))
+
     def test_finding_path(self):
         reqs = [Requirement("a", {"id": "REQ-pay-a", "status": "draft"}),
                 Requirement("b", {"id": "REQ-pay-b", "status": "draft", "depends_on": ["REQ-pay-a"]}),
@@ -70,7 +79,7 @@ class PureTests(unittest.TestCase):
 class PrTests(unittest.TestCase):
     def setUp(self):
         files = dict(base_files())
-        files["reqs/REQ-pay-d.md"] = req("REQ-pay-d")
+        files["reqs/REQ-pay-d.md"] = req("REQ-pay-d", status="approved", release="2026-S50")
         self.repo = make_repo(files)
         git(self.repo, "checkout", "-b", "feat/x")
 
@@ -104,21 +113,28 @@ class PrTests(unittest.TestCase):
         self.assertEqual(self.pr(), [])
 
     def test_pr_wrong_path_reported(self):
-        git(self.repo, "tag", "req/v1", "main")
+        git(self.repo, "tag", "req/2026-S50", "main")
         self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
         self.commit(self.good_report(finding(["REQ-pay-d"], "light", "merge")))
         self.assertTrue(any("expected 'full'" in i.message for i in self.pr()))
 
     def test_pr_full_finding_needs_vote(self):
-        git(self.repo, "tag", "req/v1", "main")
+        git(self.repo, "tag", "req/2026-S50", "main")
         self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
         self.commit(self.good_report(finding(["REQ-pay-d"], "full", "merge")))
         self.assertTrue(any("vote" in i.message for i in self.pr()))
-        self.commit({"reports/feat-x.md": self.good_report(
-            finding(["REQ-pay-d"], "full", "vote: CONFLICT-refund"))["reports/feat-x.md"],
-            "decisions/CONFLICT-refund/result.md": "---\nconflict: CONFLICT-refund\nstatus: decided\n"
-                                                   "round: 1\nwinner: A\nreview_required: []\n---\n"})
-        self.assertEqual(self.pr(), [])
+
+    def test_pr_unknown_id(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.commit(self.good_report(finding(["REQ-pay-a", "REQ-pay-zzz"], "light", "merge")))
+        self.assertTrue(any("REQ-pay-zzz" in i.message for i in self.pr()), self.pr())
+
+    def test_pr_hand_written_result_rejected(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.commit(self.good_report(finding(["REQ-pay-a"], "light", "vote: CONFLICT-refund")))
+        self.commit({"decisions/CONFLICT-refund/result.md": "---\nconflict: CONFLICT-refund\nstatus: decided\n"
+                                                             "round: 1\nwinner: A\nreview_required: []\n---\n"})
+        self.assertTrue(any("does not match the votes" in i.message for i in self.pr()), self.pr())
 
     def test_pr_empty_decision(self):
         self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})

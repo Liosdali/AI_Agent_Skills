@@ -181,6 +181,13 @@ class TallyTest(unittest.TestCase):
         self.assertTrue(any("mehmet" in e for e in r["errors"]), r["errors"])
         self.assertIsNone(read_result(self.repo, ".", C))
 
+    def test_vote_email_case_insensitive(self):
+        self.start()
+        vote(self.repo, "ayse", 1, A=5, B=3)
+        vote(self.repo, "zeynep", 1, A=5, B=3)
+        vote(self.repo, "mehmet", 1, email="Mehmet@X.Invalid", A=5, B=3)
+        self.assertEqual(tally(self.repo, ".", C, True, D3)["errors"], [])
+
     def test_uncommitted_vote_rejected_on_close(self):
         self.start()
         vote(self.repo, "ayse", 1, A=5, B=3)
@@ -215,47 +222,91 @@ class TallyTest(unittest.TestCase):
 
 
 class PrGateTest(unittest.TestCase):
-    def test_pr_full_decision_requires_decided_result(self):
-        repo = make_conflict_repo()
-        git(repo, "tag", "req/v1", "main")
-        git(repo, "checkout", "-b", "feat/x")
+    def setUp(self):
+        self.repo = make_conflict_repo()
+        git(self.repo, "checkout", "-b", "feat/x")
+        # REQ-pay-c depends on REQ-pay-a, so a finding on REQ-pay-a takes the full path
+        write(self.repo, "reqs/REQ-pay-c.md", req_text(id="REQ-pay-c", depends_on="[REQ-pay-a]"))
+        self.commit_report()
 
-        def commit_report():
-            git(repo, "add", "reqs")
-            git(repo, "commit", "-m", "reqs")
-            b, h = hashes(repo, ".", "main")
-            write(repo, "reports/feat-x.md",
-                  "---\nbase_ref: main\nbase_hash: %s\nhead_hash: %s\nopen_prs: none\n---\n"
-                  "### F1 · conflict\nids: [REQ-pay-a]\npath: full\ndecision: vote: %s\n" % (b, h, C))
-            git(repo, "add", "-A")
-            git(repo, "commit", "-m", "report")
+    def commit_report(self):
+        git(self.repo, "add", "reqs")
+        git(self.repo, "commit", "-m", "reqs")
+        b, h = hashes(self.repo, ".", "main")
+        write(self.repo, "reports/feat-x.md",
+              "---\nbase_ref: main\nbase_hash: %s\nhead_hash: %s\nopen_prs: none\n---\n"
+              "### F1 · conflict\nids: [REQ-pay-a]\npath: full\ndecision: vote: %s\n" % (b, h, C))
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-m", "report")
 
-        def pr():
-            reqs, _ = load_requirements(repo, ".")
-            return [i.message for i in check_pr(repo, ".", "main", reqs)]
+    def pr(self):
+        reqs, _ = load_requirements(self.repo, ".")
+        return [i.message for i in check_pr(self.repo, ".", "main", reqs)]
 
-        write(repo, "reqs/REQ-pay-c.md", req_text(id="REQ-pay-c"))
-        commit_report()
-        self.assertTrue(any("result.md" in m for m in pr()), pr())
+    def set_review_by(self, *ids):
+        for i in ids:
+            write(self.repo, "reqs/%s.md" % i,
+                  req_text(id=i, author="ayse").replace("source:", "review_by: 2026-S51\nsource:"))
+        self.commit_report()
 
-        write(repo, DIR + "/result.md", "---\nconflict: %s\nstatus: tied\nround: 1\nwinner:\n"
-                                        "review_required: []\n---\n" % C)
-        self.assertTrue(any("result.md" in m for m in pr()), pr())
+    def round2(self):
+        self.assertEqual(start(self.repo, ".", C, D), "mehmet")
+        vote(self.repo, "ayse", 1, A=5, B=OBJ)
+        vote(self.repo, "mehmet", 1, A=4, B="grade: 2\nreason: unclear approval owner")
+        vote(self.repo, "zeynep", 1, A=OBJ, B=5)
+        self.assertEqual(tally(self.repo, ".", C, True, D3)["status"], "round2-open")
+        vote(self.repo, "ayse", 2, A=5, B=3)
+        vote(self.repo, "mehmet", 2, A=4, B=3)
+        vote(self.repo, "zeynep", 2, A=OBJ, B=3)
+        self.assertEqual(tally(self.repo, ".", C, True, D3)["winner"], "A")
 
-        write(repo, DIR + "/result.md", "---\nconflict: %s\nstatus: decided\nround: 2\nwinner: A\n"
-                                        "review_required: [REQ-pay-a]\n---\n" % C)
-        self.assertTrue(any("review_by" in m and "REQ-pay-a" in m for m in pr()), pr())
+    def test_no_result(self):
+        self.assertTrue(any("result.md" in m for m in self.pr()), self.pr())
 
-        write(repo, "reqs/REQ-pay-a.md",
-              req_text(id="REQ-pay-a", author="ayse").replace("source:", "review_by: 2026-S51\nsource:"))
-        commit_report()
-        self.assertEqual(pr(), [])
+    def test_tied_result_rejected(self):
+        write(self.repo, DIR + "/result.md", "---\nconflict: %s\nstatus: tied\nround: 1\nwinner:\n"
+                                             "review_required: []\n---\n" % C)
+        self.assertTrue(any("result.md" in m for m in self.pr()), self.pr())
+
+    def test_hand_written_result_without_votes_rejected(self):
+        start(self.repo, ".", C, D)
+        write(self.repo, DIR + "/result.md", "---\nconflict: %s\nstatus: decided\nround: 1\nwinner: A\n"
+                                             "review_required: []\n---\n" % C)
+        self.assertTrue(any("does not match the votes" in m for m in self.pr()), self.pr())
+
+    def test_genuine_result_needs_review_by(self):
+        self.round2()
+        self.assertTrue(any("review_by" in m and "REQ-pay-a" in m for m in self.pr()), self.pr())
+        self.set_review_by("REQ-pay-a")
+        self.assertEqual(self.pr(), [])
+
+    def test_edited_winner_rejected(self):
+        self.round2()
+        self.set_review_by("REQ-pay-a", "REQ-pay-b")
+        text = (Path(self.repo) / DIR / "result.md").read_text(encoding="utf-8")
+        write(self.repo, DIR + "/result.md", text.replace("winner: A", "winner: B").replace("[REQ-pay-a]", "[REQ-pay-b]"))
+        self.assertTrue(any("does not match the votes" in m for m in self.pr()), self.pr())
+
+    def test_vote_changed_after_close_rejected(self):
+        self.round2()
+        self.set_review_by("REQ-pay-a")
+        vote(self.repo, "zeynep", 2, A=5, B=3)  # objection withdrawn after result.md was written
+        self.assertTrue(any("does not match the votes" in m for m in self.pr()), self.pr())
+
+
+def _tools(repo):
+    shutil.copytree(str(TOOLS), str(repo / "tools"), ignore=shutil.ignore_patterns("__pycache__"))
+    return repo
 
 
 class CliTest(unittest.TestCase):
+    def test_missing_options_hint_names_req_decide(self):
+        code, out, _ = run_req(_tools(make_conflict_repo()), "tally", "CONFLICT-none", "--start")
+        self.assertEqual(code, 1)
+        self.assertIn("(req-decide)", out)
+
     def test_tally_cli(self):
-        repo = make_conflict_repo()
-        shutil.copytree(str(TOOLS), str(repo / "tools"), ignore=shutil.ignore_patterns("__pycache__"))
+        repo = _tools(make_conflict_repo())
         code, out, _ = run_req(repo, "tally", C, "--start", "--today", "2026-12-04")
         self.assertEqual((code, out.strip()), (0, "facilitator: mehmet"))
         code, out, _ = run_req(repo, "tally", C, "--start", "--today", "2026-12-04")

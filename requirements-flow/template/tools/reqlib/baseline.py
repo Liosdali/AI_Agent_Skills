@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List
+from typing import Dict, List, Optional, Tuple
 
 from .gitutil import latest_baseline_tag, read_tree
 from .model import Issue, ParseError, Requirement, _join, parse_frontmatter, parse_sections
@@ -13,19 +13,38 @@ def _canon(fm: dict, sections: dict):
     return {k: v for k, v in fm.items() if k not in _IGNORED}, sections
 
 
-def check_baseline(repo: Path, req_root: str, reqs: List[Requirement]) -> List[Issue]:
-    tag = latest_baseline_tag(repo)
-    if tag is None:
-        return []
-    current = {r.path: r for r in reqs}
-    issues: List[Issue] = []
-    for path, blob in sorted(read_tree(repo, tag, _join(req_root, "reqs")).items()):
+def tree_requirements(repo: Path, ref: str, req_root: str) -> Dict[str, Tuple[dict, str]]:
+    """Parsed requirement files at a git ref: path -> (frontmatter, body). Unparsable files are skipped."""
+    out: Dict[str, Tuple[dict, str]] = {}
+    for path, blob in sorted(read_tree(repo, ref, _join(req_root, "reqs")).items()):
         if not path.endswith(".md"):
             continue
         try:
-            fm, body = parse_frontmatter(blob.decode("utf-8-sig").replace("\r\n", "\n"))
+            out[path] = parse_frontmatter(blob.decode("utf-8-sig").replace("\r\n", "\n"))
         except (ParseError, UnicodeDecodeError):
-            continue  # unparsable baseline file: nothing to compare against
+            continue  # unparsable file: nothing to compare against
+    return out
+
+
+def baselined(repo: Path, req_root: str) -> Tuple[Optional[str], Dict[str, Tuple[dict, str]]]:
+    """Requirements frozen by the latest req/X tag: in the tagged blob, not draft and released in X or earlier."""
+    tag = latest_baseline_tag(repo)
+    if tag is None:
+        return None, {}
+    x = tag[len("req/"):]
+    frozen = {}
+    for path, (fm, body) in tree_requirements(repo, tag, req_root).items():
+        r = Requirement(path, fm)
+        if r.status != "draft" and r.release and r.release <= x:
+            frozen[path] = (fm, body)
+    return tag, frozen
+
+
+def check_baseline(repo: Path, req_root: str, reqs: List[Requirement]) -> List[Issue]:
+    tag, frozen = baselined(repo, req_root)
+    current = {r.path: r for r in reqs}
+    issues: List[Issue] = []
+    for path, (fm, body) in sorted(frozen.items()):
         now = current.get(path)
         if now is None:
             issues.append(Issue("error", path, "requirement files are never deleted (baseline %s)" % tag))

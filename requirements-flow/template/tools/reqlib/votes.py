@@ -126,11 +126,14 @@ def _folder(repo: Path, req_root: str, conflict: str) -> Tuple[str, Path]:
 def _frontmatter(path: Path, hint: str) -> Tuple[dict, str]:
     if not path.is_file():
         raise ValueError("%s missing; %s" % (path.name, hint))
-    return parse_frontmatter(read_text(path))
+    try:
+        return parse_frontmatter(read_text(path))
+    except ParseError as e:
+        raise ParseError("%s: %s" % (path.name, e))
 
 
 def _options(folder: Path) -> Tuple[List[str], Dict[str, List[str]]]:
-    fm, body = _frontmatter(folder / "options.md", "write the options first (req-compare)")
+    fm, body = _frontmatter(folder / "options.md", "write the options first (req-decide)")
     opts = sorted(as_list(fm.get("options")))
     if not opts:
         raise ValueError("options.md lists no options")
@@ -195,17 +198,9 @@ def _summary(conflict: str, opts: List[str], votes: List[Vote], eff, today: date
     return "".join(out)
 
 
-def tally(repo: Path, req_root: str, conflict: str, close: bool, today: date) -> dict:
-    rel, folder = _folder(repo, req_root, conflict)
-    fac, _ = _frontmatter(folder / "facilitator.md", "run tally --start first")
-    electorate = as_list(fac.get("electorate"))
-    rejected = set(as_list(fac.get("rejected")))
-    opts, affects = _options(folder)
-    summary = folder / "summary-r1.md"
-    rnd = 2 if summary.is_file() else 1
-    started = date.fromisoformat(str((parse_frontmatter(read_text(summary))[0] if rnd == 2 else fac)
-                                     .get("started", "")))
-    emails = {m.handle: m.email for m in load_team(repo, req_root)}
+def _ballots(repo: Path, rel: str, folder: Path, rnd: int, opts: List[str], electorate: List[str],
+             emails: Dict[str, str], committed: bool) -> Tuple[Dict[str, Vote], List[str]]:
+    """Valid votes of one round by voter, and the errors of the invalid ones."""
     votes: Dict[str, Vote] = {}
     errors: List[str] = []
     for f in sorted((folder / ("r%d" % rnd)).glob("*.md")):
@@ -215,16 +210,77 @@ def tally(repo: Path, req_root: str, conflict: str, close: bool, today: date) ->
             errs = validate_vote(v, f.stem, rnd, opts, electorate)
         except ParseError as e:
             errs = [str(e)]
-        if close and not errs:
+        if committed and not errs:
+            email = emails.get(v.voter) or ""
             if git(repo, "status", "--porcelain", "--", where).strip():
                 errs.append("%s's vote has uncommitted changes; commit or discard them" % v.voter)
-            elif last_commit_email(repo, where) != emails.get(v.voter):
+            elif not email or (last_commit_email(repo, where) or "").lower() != email.lower():
                 errs.append("vote is not committed with %s's team.md email" % v.voter)
         errors += ["%s: %s" % (where, m) for m in errs]
         if not errs:
             votes[v.voter] = v
+    return votes, errors
+
+
+def _quorum(electorate: List[str]) -> int:
+    return math.ceil(2 * len(electorate) / 3)
+
+
+def decide(opts: List[str], affects: Dict[str, List[str]], ballots: List[Vote], rejected: set, rnd: int) -> dict:
+    """Pure result of one closed round: status (round2-open, decided, tied), winner and review_required."""
+    def eff(v: Vote, o: str) -> int:
+        return effective(v.grades[o], "%s:%s" % (v.voter, o) in rejected)
+
+    grades = {o: sorted((eff(v, o) for v in ballots), reverse=True) for o in opts}
+    eligible = [o for o in opts if 1 not in grades[o]] if rnd == 1 else opts
+    out = {"eff": eff, "grades": grades, "eligible": eligible, "winner": "", "kept": [], "review_required": []}
+    if not eligible:
+        out["status"] = "round2-open"
+        return out
+    best = majority_judgment({o: [g for g in grades[o] if g] for o in eligible})
+    winner = best[0] if len(best) == 1 else ""
+    kept = [v for v in ballots if winner and eff(v, winner) == 1]
+    out.update(status="decided" if winner else "tied", winner=winner, kept=kept,
+               review_required=list(affects[winner]) if kept else [])
+    return out
+
+
+def _setup(repo: Path, req_root: str, conflict: str):
+    rel, folder = _folder(repo, req_root, conflict)
+    fac, _ = _frontmatter(folder / "facilitator.md", "run tally --start first")
+    opts, affects = _options(folder)
+    emails = {m.handle: m.email for m in load_team(repo, req_root)}
+    return rel, folder, fac, as_list(fac.get("electorate")), set(as_list(fac.get("rejected"))), opts, affects, emails
+
+
+def verify_result(repo: Path, req_root: str, conflict: str, res: dict) -> Optional[str]:
+    """Recompute a closed conflict from its committed votes, writing nothing. None if result.md matches."""
+    rel, folder, _, electorate, rejected, opts, affects, emails = _setup(repo, req_root, conflict)
+    for rnd in (1, 2):
+        votes, errors = _ballots(repo, rel, folder, rnd, opts, electorate, emails, True)
+        if errors:
+            return "; ".join(errors)
+        if len(votes) < _quorum(electorate):
+            return "round %d has %d of %d needed votes" % (rnd, len(votes), _quorum(electorate))
+        d = decide(opts, affects, [votes[h] for h in sorted(votes)], rejected, rnd)
+        if d["status"] != "round2-open":
+            break
+    got = (str(res.get("status", "")), str(res.get("winner", "")), as_list(res.get("review_required")))
+    want = (d["status"], d["winner"], d["review_required"])
+    if got != want:
+        return "result.md has status %s, winner '%s', review_required %s; the votes give %s, '%s', %s" % (got + want)
+    return None
+
+
+def tally(repo: Path, req_root: str, conflict: str, close: bool, today: date) -> dict:
+    rel, folder, fac, electorate, rejected, opts, affects, emails = _setup(repo, req_root, conflict)
+    summary = folder / "summary-r1.md"
+    rnd = 2 if summary.is_file() else 1
+    started = date.fromisoformat(str((parse_frontmatter(read_text(summary))[0] if rnd == 2 else fac)
+                                     .get("started", "")))
+    votes, errors = _ballots(repo, rel, folder, rnd, opts, electorate, emails, close)
     voted = sorted(votes)
-    quorum = math.ceil(2 * len(electorate) / 3)
+    quorum = _quorum(electorate)
     refusal = None
     if (folder / "result.md").exists():
         refusal = "result.md already exists"
@@ -240,34 +296,31 @@ def tally(repo: Path, req_root: str, conflict: str, close: bool, today: date) ->
         return out
 
     ballots = [votes[h] for h in voted]
-
-    def eff(v: Vote, o: str) -> int:
-        return effective(v.grades[o], "%s:%s" % (v.voter, o) in rejected)
-
-    grades = {o: sorted((eff(v, o) for v in ballots), reverse=True) for o in opts}
-    eligible = [o for o in opts if 1 not in grades[o]] if rnd == 1 else opts
-    if not eligible:
+    d = decide(opts, affects, ballots, rejected, rnd)
+    eff, grades, eligible, winner = d["eff"], d["grades"], d["eligible"], d["winner"]
+    out["status"] = d["status"]
+    if d["status"] == "round2-open":
         _write(summary, _summary(conflict, opts, ballots, eff, today))
-        out["status"] = "round2-open"
         return out
-    best = majority_judgment({o: [g for g in grades[o] if g] for o in eligible})
-    winner = best[0] if len(best) == 1 else ""
-    kept = ["%s · %s · %s" % (v.voter, winner, _says(v.grades[winner]))
-            for v in ballots if winner and eff(v, winner) == 1]
+    kept = ["%s · %s · %s" % (v.voter, winner, _says(v.grades[winner])) for v in d["kept"]]
     dropped = ["%s · %s · %s" % (v.voter, o, _says(v.grades[o])) for v in ballots for o in opts
                if is_objection(v.grades[o]) and "%s:%s" % (v.voter, o) in rejected]
-    out.update(status="decided" if winner else "tied", winner=winner)
+    out["winner"] = winner
     table = "".join("| %s | %s | %s |\n" % (o, _median(grades[o]), ", ".join(map(str, grades[o]))) for o in opts)
     note = ("\nRound 1: options with an objection were not eligible: %s.\n"
             % ", ".join(o for o in opts if o not in eligible)) if len(eligible) < len(opts) else ""
     _write(folder / "result.md",
            "---\nconflict: %s\nstatus: %s\nround: %d\nwinner:%s\nreview_required: [%s]\n---\n# Result: %s\n\n"
            "| option | median | grades |\n|---|---|---|\n%s%s\n## Objections kept\n\n%s\n## Rejected objections\n\n%s"
-           % (conflict, out["status"], rnd, " " + winner if winner else "",
-              ", ".join(affects[winner] if kept else []), conflict, table, note, _bullets(kept), _bullets(dropped)))
+           % (conflict, d["status"], rnd, " " + winner if winner else "",
+              ", ".join(d["review_required"]), conflict, table, note, _bullets(kept), _bullets(dropped)))
     return out
 
 
 def read_result(repo: Path, req_root: str, conflict: str) -> Optional[dict]:
-    p = _folder(repo, req_root, conflict)[1] / "result.md"
-    return parse_frontmatter(read_text(p))[0] if p.is_file() else None
+    rel, folder = _folder(repo, req_root, conflict)
+    p = folder / "result.md"
+    try:
+        return parse_frontmatter(read_text(p))[0] if p.is_file() else None
+    except ParseError as e:
+        raise ParseError("%s/result.md: %s" % (rel, e))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -11,12 +12,13 @@ from typing import List, Optional
 
 REQ_ROOT = os.environ.get("REQ_ROOT", ".")
 REPO = Path(__file__).resolve().parent.parent
+RELEASE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")  # also keeps the output path inside releases/
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reqlib.baseline import check_baseline  # noqa: E402
 from reqlib.build import compile_errors, compile_release, load_results  # noqa: E402
 from reqlib.checks import check_inbox, check_requirements  # noqa: E402
-from reqlib.gitutil import read_tree  # noqa: E402
+from reqlib.gitutil import GitError, read_tree  # noqa: E402
 from reqlib.model import _join  # noqa: E402
 from reqlib.report import _baseline_ids, check_pr, finding_path, hashes, set_hash  # noqa: E402
 from reqlib.model import (ParseError, load_config, load_glossary, load_requirements,  # noqa: E402
@@ -78,6 +80,10 @@ def cmd_tally(args) -> int:
 
 
 def cmd_compile(args) -> int:
+    if not RELEASE_RE.match(args.release):
+        print("error: %s: release name may hold only letters, digits, '.', '_' and '-' "
+              "and must start with a letter or digit" % args.release)
+        return 1
     reqs, issues = load_requirements(REPO, REQ_ROOT)
     issues = [i for i in issues if i.level == "error"] + compile_errors(reqs, args.release)
     if issues:
@@ -129,7 +135,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     co.add_argument("--stdout", action="store_true")
     co.set_defaults(fn=cmd_compile)
     args = ap.parse_args(argv)
-    return args.fn(args)
+    try:
+        return args.fn(args)
+    except GitError as e:
+        print("error: git: %s" % e)
+        return 1
+    except ParseError as e:
+        print("error: %s" % e)
+        return 1
 
 
 if __name__ == "__main__":

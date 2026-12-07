@@ -6,6 +6,7 @@ from helpers import base_files, git, make_repo, req_text, write
 from reqlib.baseline import check_baseline
 from reqlib.gitutil import changed_files, latest_baseline_tag
 from reqlib.model import load_requirements
+from reqlib.report import _baseline_ids, finding_path
 
 PATH = "reqs/pay/REQ-pay-a.md"
 
@@ -14,8 +15,12 @@ def reload(repo):
     return load_requirements(repo, ".")[0]
 
 
-def tagged_repo(tag="req/2026-S50"):
-    repo = make_repo({**base_files(), PATH: req_text(id="REQ-pay-a", status="approved")})
+def approved(**kw):
+    return req_text(id="REQ-pay-a", status="approved", release="2026-S50", **kw)
+
+
+def tagged_repo(tag="req/2026-S50", text=None):
+    repo = make_repo({**base_files(), PATH: text or approved()})
     git(repo, "tag", tag)
     return repo
 
@@ -32,7 +37,7 @@ class BaselineTests(unittest.TestCase):
 
     def test_status_change_allowed(self):
         repo = tagged_repo()
-        write(repo, PATH, req_text(id="REQ-pay-a", status="in-progress"))
+        write(repo, PATH, req_text(id="REQ-pay-a", status="in-progress", release="2026-S50"))
         commit(repo)
         self.assertEqual(check_baseline(repo, ".", reload(repo)), [])
 
@@ -40,16 +45,16 @@ class BaselineTests(unittest.TestCase):
         repo = make_repo({**base_files()})
         p = repo / PATH
         p.parent.mkdir(parents=True)
-        p.write_bytes(req_text(id="REQ-pay-a", status="approved").replace("\n", "\r\n").encode())
+        p.write_bytes(approved().replace("\n", "\r\n").encode())
         commit(repo)
         git(repo, "tag", "req/2026-S50")
-        write(repo, PATH, req_text(id="REQ-pay-a", status="approved"))
+        write(repo, PATH, approved())
         commit(repo)
         self.assertEqual(check_baseline(repo, ".", reload(repo)), [])
 
     def test_statement_change_rejected(self):
         repo = tagged_repo()
-        write(repo, PATH, req_text(id="REQ-pay-a", status="approved", statement="The system shall do something else."))
+        write(repo, PATH, approved(statement="The system shall do something else."))
         commit(repo)
         self.assertTrue(any("supersedes" in i.message for i in check_baseline(repo, ".", reload(repo))))
 
@@ -58,6 +63,24 @@ class BaselineTests(unittest.TestCase):
         git(repo, "rm", PATH)
         commit(repo)
         self.assertTrue(any("never deleted" in i.message for i in check_baseline(repo, ".", reload(repo))))
+
+    def edited(self, text):
+        repo = tagged_repo(text=text)
+        write(repo, PATH, text.replace("reject refunds", "refuse refunds"))
+        commit(repo)
+        reqs = reload(repo)
+        return check_baseline(repo, ".", reqs), finding_path(["REQ-pay-a"], reqs, _baseline_ids(repo, "."))
+
+    def test_draft_at_tag_stays_editable(self):
+        self.assertEqual(self.edited(req_text(id="REQ-pay-a", release="2026-S50")), ([], "light"))
+
+    def test_released_in_tag_is_frozen(self):
+        issues, path = self.edited(approved())
+        self.assertTrue(any("supersedes" in i.message for i in issues))
+        self.assertEqual(path, "full")
+
+    def test_later_release_stays_editable(self):
+        self.assertEqual(self.edited(req_text(id="REQ-pay-a", status="approved", release="2026-S51")), ([], "light"))
 
     def test_latest_tag_by_name(self):
         repo = tagged_repo("req/2026-S49")

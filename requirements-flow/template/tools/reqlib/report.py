@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .gitutil import changed_files, current_branch, git, latest_baseline_tag, read_tree, ref_exists
+from .baseline import baselined, tree_requirements
+from .gitutil import changed_files, current_branch, git, read_tree, ref_exists
 from .model import Issue, ParseError, Requirement, _join, _value, parse_frontmatter, read_text
-from .votes import as_list, read_result
+from .votes import as_list, read_result, verify_result
 
 _HEADING = re.compile(r"^### (F\d+) · (duplicate|overlap|conflict|dependency)$")
 _VOTE = re.compile(r"^vote: CONFLICT-[a-z0-9]+(-[a-z0-9]+)*$")
@@ -49,22 +50,31 @@ class Report:
 def parse_report(text: str) -> Report:
     fm, body = parse_frontmatter(text)
     findings: List[Finding] = []
-    cur: Optional[dict] = None
-    for line in body.split("\n"):
+    has_ids: List[bool] = []
+    for n, line in enumerate(body.split("\n"), start=1):
         if line.startswith("###"):
             m = _HEADING.match(line.rstrip())
-            cur = {"fid": m.group(1), "kind": m.group(2)} if m else None
-            if cur is not None:
-                findings.append(Finding(cur["fid"], cur["kind"], [], "", ""))
-        elif cur is not None:
+            if not m:
+                raise ParseError("body line %d: finding heading must be '### F<n> · <kind>' "
+                                 "(kind: duplicate, overlap, conflict, dependency)" % n)
+            findings.append(Finding(m.group(1), m.group(2), [], "", ""))
+            has_ids.append(False)
+        elif findings:
             key, sep, raw = line.partition(":")
             if sep and key.strip() in ("ids", "path", "decision"):
                 f = findings[-1]
                 v = _value(raw)
                 if key.strip() == "ids":
-                    f.ids = v if isinstance(v, list) else ([v] if v else [])
+                    if not isinstance(v, list) or not v:
+                        raise ParseError("body line %d: %s ids must be a non-empty list in brackets: [REQ-a, REQ-b]"
+                                         % (n, f.fid))
+                    f.ids = v
+                    has_ids[-1] = True
                 else:
                     setattr(f, key.strip(), v if isinstance(v, str) else ",".join(v))
+    for f, ok in zip(findings, has_ids):
+        if not ok:
+            raise ParseError("%s has no ids: line" % f.fid)
     return Report(str(fm.get("base_ref", "")), str(fm.get("base_hash", "")), str(fm.get("head_hash", "")),
                   fm.get("open_prs", ""), findings)
 
@@ -91,15 +101,12 @@ def hashes(repo: Path, req_root: str, base: str) -> Tuple[str, str]:
     return set_hash(read_tree(repo, base, _join(req_root, "reqs"))), set_hash(head)
 
 
+def _ids(files: Dict[str, Tuple[dict, str]]) -> set:
+    return {Requirement(p, fm).id for p, (fm, _) in files.items()}
+
+
 def _baseline_ids(repo: Path, req_root: str) -> set:
-    tag = latest_baseline_tag(repo)
-    ids = set()
-    for blob in (read_tree(repo, tag, _join(req_root, "reqs")).values() if tag else []):
-        try:
-            ids.add(str(parse_frontmatter(blob.decode("utf-8-sig").replace("\r\n", "\n"))[0].get("id", "")))
-        except (ParseError, UnicodeDecodeError):
-            pass
-    return ids
+    return _ids(baselined(repo, req_root)[1])
 
 
 def check_decision(f: Finding, path: str, repo: Path, req_root: str,
@@ -112,9 +119,15 @@ def check_decision(f: Finding, path: str, repo: Path, req_root: str,
         try:
             res = read_result(repo, req_root, conflict)
         except ParseError as e:
-            return "%s: %s result.md: %s" % (f.fid, conflict, e)
+            return "%s: %s" % (f.fid, e)
         if not res or res.get("status") != "decided":
             return "%s: %s has no decided result.md; run req.py tally %s --close" % (f.fid, conflict, conflict)
+        try:
+            msg = verify_result(repo, req_root, conflict, res)
+        except (ValueError, ParseError) as e:
+            msg = str(e)
+        if msg:
+            return "%s: %s result.md does not match the votes: %s" % (f.fid, conflict, msg)
         review_by = {r.id: r.review_by for r in reqs}
         missing = [i for i in as_list(res.get("review_required")) if not review_by.get(i)]
         if missing:
@@ -146,7 +159,11 @@ def check_pr(repo: Path, req_root: str, base: str, reqs: List[Requirement]) -> L
     if (rep.base_hash, rep.head_hash) != hashes(repo, req_root, base):
         issues.append(Issue("error", rel, "report is stale; run req-compare again"))
     baseline = _baseline_ids(repo, req_root)
+    known = {r.id for r in reqs} | _ids(tree_requirements(repo, base, req_root))
     for f in rep.findings:
+        unknown = [i for i in f.ids if i not in known]
+        if unknown:
+            issues.append(Issue("error", rel, "%s: unknown requirement id(s): %s" % (f.fid, ", ".join(unknown))))
         want = finding_path(f.ids, reqs, baseline)
         if f.path != want:
             issues.append(Issue("error", rel, "%s: path is '%s', expected '%s'" % (f.fid, f.path, want)))
