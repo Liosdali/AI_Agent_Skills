@@ -83,11 +83,12 @@ Also: a row in the root `README.md`, an entry in `.claude-plugin/marketplace.jso
 <repo>/
   AGENTS.md, CLAUDE.md            rules for any AI tool (CLAUDE.md = @AGENTS.md)
   .claude/settings.json           PostToolUse hook runs check --hook; deny rules (§12)
+  .gitattributes                  LF rules for the kit's files and the requirement Markdown
   .githooks/pre-commit            runs check
   .github/workflows/requirements.yml
-  .github/CODEOWNERS              every team member owns everything (equal voice)
+  .github/CODEOWNERS              the whole team owns the kit's files and <req-root> (equal voice)
   tools/req.sh                    interpreter finder → tools/req.py
-  tools/req.py                    subcommands: check, compare-hash, tally, compile
+  tools/req.py                    subcommands: check, compare-hash, path, tally, compile
   <req-root>/
     req.config                    lang: tr|en
     team.md                       handle | name | git email, in facilitator order
@@ -100,6 +101,8 @@ Also: a row in the root `README.md`, an entry in `.claude-plugin/marketplace.jso
     decisions/CONFLICT-<slug>/    options, votes, results
     releases/<release>.md         compiled output (generated)
 ```
+
+The kit scopes itself to its own files so it can sit in a code repo: CODEOWNERS, `.gitattributes` and the deny rules (§12) name the kit's paths and `<req-root>`, not the whole repo. `AGENTS.md` carries a `Requirements root: <req-root>` line that `install.sh` rewrites; skills read the root from it. **[call]**
 
 ## 7. Requirement file
 
@@ -159,9 +162,10 @@ Errors
 - `author` in `team.md`; `depends_on` and `supersedes` point to existing IDs; no dependency cycles.
 - `approved` and later: `release` set, no unchecked open question, at least one acceptance criterion.
 - Forbidden glossary synonyms in Statement or Acceptance criteria.
-- Baseline immutability: for requirements present in the latest `req/*` tag, only `status` and `review_by` may change.
-- Inbox list items (`- ` lines) without a `→` marker. **[call]**
-- PR mode (`check --base <ref>`): report exists for changed requirements, its hash is fresh (§10.1), every finding has a decision, votes are valid (§10).
+- Baseline immutability: for requirements in the latest `req/<X>` tag with status other than `draft`, a non-empty `release` and `release <= X`, only `status` and `review_by` may change; such files may not be deleted. **[call]**
+- Inbox list items (`- ` lines) without a `→` marker: a warning in plain `check` (so a stage-1 intake commit passes), an error in `check --base`. **[call]**
+- PR mode (`check --base <ref>`): report exists for changed requirements, its hash is fresh (§10.1), every finding has a decision, votes are valid (§10). Report parsing is strict: an unknown `###` heading and an empty, unbracketed or unknown-ID `ids:` line are errors. **[call]**
+- `check --base`, `compare-hash` and `compile` refuse to run while `<req-root>/reqs` has uncommitted changes, since they read git and would miss them. **[call]**
 
 Warnings
 - Smell-list words (vague terms). Warnings only: published smell detectors reach ~59% precision. **[call]**
@@ -180,18 +184,20 @@ Warnings
 - Findings: `### F<n> · duplicate | overlap | conflict | dependency`, involved IDs, explanation, `path:` (set by script, §10.2), `decision:` (filled by people).
 - CI recomputes both hashes; mismatch means the report is stale and must be regenerated. Open-PR freshness is not verified (would be flaky). **[call]**
 - Fixed rubric and categories in the skill keep reports comparable across people. Recall is known to be weak (multi-requirement conflicts), so the report advises; people decide.
+- Regenerating a report carries existing decisions forward to the same finding (same kind and IDs); new findings start without one. **[call]**
 
 ### 10.2 Path per finding (computed by script)
 
 - **Full** if any involved requirement is in the latest baseline tag, has status `in-progress`/`done`, or has dependents.
 - **Light** otherwise: `decision:` written by the PR author (`merge | cancel | depend | accepted-difference`). Lazy consensus: 72 hours for objections is a documented team rule, not enforced by CI. Any teammate can set `decision: vote` to move it to the full path. **[call]** `shortcut: CI cannot measure 72h at merge time; enforce later with a scheduled workflow if it gets skipped.`
+- `req.py path <ID...>` prints the path for a set of IDs, so agents and people do not compute it by hand. **[call]**
 
 ### 10.3 Full path files
 
 ```
 decisions/CONFLICT-<slug>/
   options.md          agent: options A, B, ... with facts (affected requirements, quality issues), no scores
-  facilitator.md      script: assigned facilitator
+  facilitator.md      script: facilitator, electorate, started; facilitator: rejected; script: rejected_r1
   r1/<handle>.md      round 1 votes
   summary-r1.md       script: distribution + objection/concern texts, no names
   r2/<handle>.md      round 2 votes (if needed)
@@ -200,7 +206,7 @@ decisions/CONFLICT-<slug>/
 
 The finding's `decision:` becomes `vote: CONFLICT-<slug>` and passes the check only once `result.md` exists.
 
-Votes are committed to the PR's own branch (one file per voter, so concurrent pushes only need a pull). The electorate is `team.md` as of the commit that added `options.md`; people added later do not vote in that conflict. Report file names use the branch name with `/` replaced by `-`. **[call]**
+Votes are committed to the PR's own branch (one file per voter, so concurrent pushes only need a pull). The electorate is `team.md` at `tally --start`, written into `facilitator.md`; people added later do not vote in that conflict. Report file names use the branch name with `/` replaced by `-`. **[call]**
 
 ### 10.4 Vote file
 
@@ -222,7 +228,7 @@ grade: 0
 
 Grades: 5 full support · 4 support · 3 can accept · 2 concern (needs `reason:`) · 1 objection (needs `consequence:`, `evidence:`, `alternative:`) · 0 abstain.
 
-Validation: voter in `team.md`; one file per voter per round; the last commit touching the file has the voter's git email. `shortcut: git emails can be forged; require signed commits if trust becomes an issue.` A grade 1 missing a field counts as 2. Whether a complete objection is substantively valid is judged by the facilitator, with an agent hint; the facilitator records rejections in `result.md` (downgraded to 2).
+Validation: voter in `team.md`; one file per voter per round; the last commit touching the file has the voter's git email. `shortcut: git emails can be forged; require signed commits if trust becomes an issue.` A grade 1 missing a field counts as 2. Whether a complete objection is substantively valid is judged by the facilitator, with an agent hint; the facilitator records rejections in `facilitator.md` as `rejected: [<handle>:<option>]` before `tally --close` (downgraded to 2; `result.md` lists them). When round 1 closes into round 2, `tally` writes the rejections in force as `rejected_r1:` into `facilitator.md`; later `rejected:` entries count for round 2 only. `summary-r1.md` stays without names. **[call]**
 
 ### 10.5 Tally (`req.py tally`)
 
@@ -230,7 +236,8 @@ Validation: voter in `team.md`; one file per voter per round; the last commit to
 - Abstentions do not enter the median.
 - Round 1: options with a valid objection are ineligible. Winner by Majority Judgment among eligible options. If none is eligible, write `summary-r1.md` and open round 2.
 - Round 2: Majority Judgment over all options; objections no longer block.
-- Majority Judgment: highest median grade wins; with an even count use the lower median; ties broken by the standard rule (remove one median grade from each tied option and repeat). A tie that survives exhaustion yields `result: tied`; the facilitator writes a merged option and a new round starts.
+- Majority Judgment: highest median grade wins; with an even count use the lower median; ties broken by the standard rule (remove one median grade from each tied option and repeat). A tie that survives exhaustion yields `result: tied`; the facilitator starts a new conflict folder (`CONFLICT-<slug>-2`) with a merged option and points the finding's decision to it. **[call]**
+- PR gate: `check --base` re-tallies the committed votes with `facilitator.md` (`rejected_r1:` for round 1, `rejected:` for round 2) and fails if `result.md` differs in round, status, winner or `review_required`. It does not re-check the two-business-day wait, which depends on the day it runs. **[call]**
 
 ### 10.6 After the decision
 
@@ -239,19 +246,21 @@ Validation: voter in `team.md`; one file per voter per round; the last commit to
 
 ## 11. Compile (`req.py compile --release X`)
 
+- `X` must match `^[A-Za-z0-9][A-Za-z0-9._-]*$`, which also keeps the output path inside `releases/`. **[call]**
 - Inputs: requirements with `release == X` and status `approved | in-progress | done`.
 - Fails on: draft or cancelled requirements targeted at X, dependencies in a later release or not approved, cycles, open questions.
 - Order: topological by `depends_on`, ties by ID.
 - Sections: header (release, `base_hash`), requirements, decisions with recorded objections, "Revisit" items whose `review_by == X`, "Changes" (superseded → superseding pairs).
 - Byte-identical: LF endings, sorted inputs, no timestamps or machine data.
-- `req-compile` skill creates tag `req/X` locally after the compiled file is merged; pushing the tag is the user's call.
+- `req-compile` skill creates tag `req/X` locally after the compiled file is merged, on `origin/main` after a fetch, never on the PR branch; pushing the tag is the user's call. **[call]**
 
 ## 12. Protection
 
 - Hook (template `.claude/settings.json`): PostToolUse on `Write|Edit` runs `sh tools/req.sh check --hook`.
-- Deny: `Edit(tools/**)`, `Edit(.github/**)`, `Edit(.githooks/**)`, `Edit(.claude/settings.json)`, `Edit(**/decisions/*/result.md)`, `Edit(**/decisions/*/summary-*.md)`, `Edit(**/releases/**)`, `Bash(*--no-verify*)`, `PowerShell(*--no-verify*)`.
+- Deny, scoped to the kit's files: `Edit(tools/req.*)`, `Edit(tools/reqlib/**)`, `Edit(.github/workflows/requirements.yml)`, `Edit(.github/CODEOWNERS)`, `Edit(.githooks/**)`, `Edit(.claude/settings.json)`, `Edit(**/decisions/*/result.md)`, `Edit(**/decisions/*/summary-*.md)`, `Edit(**/releases/**)`, `Bash(*--no-verify*)`, `PowerShell(*--no-verify*)`. `facilitator.md` is not denied: the facilitator edits `rejected:`. **[call]**
 - Pre-commit: `check`. CI: `check --base origin/main` on PRs, `check` on push.
-- CODEOWNERS: whole team on every path; one teammate's approval merges.
+- CODEOWNERS: the whole team on `/<req-root>/` (`*` for a dedicated repo) and on the kit's files: `/tools/req.sh`, `/tools/req.py`, `/tools/reqlib/`, `/.github/workflows/requirements.yml`, `/.github/CODEOWNERS`, `/.githooks/`, `/.claude/settings.json`, `/AGENTS.md`, `/CLAUDE.md`. One teammate's approval merges. **[call]**
+- `.gitattributes`: `eol=lf` for `tools/req.sh`, `tools/req.py`, `tools/reqlib/*.py`, `.githooks/*` and `*.md` (`<req-root>/**/*.md` in a code repo); lines are appended to an existing file. **[call]**
 
 ## 13. Skills, briefly
 
