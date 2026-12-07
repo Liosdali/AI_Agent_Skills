@@ -7,7 +7,8 @@ from pathlib import Path
 
 from helpers import base_files, make_repo, req_text
 from reqlib.model import (ParseError, fold, load_glossary, load_requirements,
-                          load_team, parse_frontmatter, parse_sections, read_text)
+                          load_team, parse_frontmatter, parse_sections, read_text,
+                          split_list, _value)
 
 
 class ModelTest(unittest.TestCase):
@@ -49,6 +50,21 @@ class ModelTest(unittest.TestCase):
     def test_fold_turkish(self):
         self.assertEqual(fold("HIZLI İade", "tr"), "hızlı iade")
         self.assertEqual(fold("FAST", "en"), "fast")
+
+    def test_quoted_scalar_keeps_hash(self):
+        self.assertEqual(_value(' "#1A73E8"'), "#1A73E8")
+
+    def test_quoted_list_items_keep_commas_and_hash(self):
+        self.assertEqual(_value(' ["Pay, then ship", "#000000", card]  # note'),
+                         ["Pay, then ship", "#000000", "card"])
+
+    def test_unquoted_values_parse_as_v1(self):
+        self.assertEqual(_value(" a b # comment"), "a b")
+        self.assertEqual(_value(" [a, b]"), ["a", "b"])
+        self.assertEqual(_value(" x#y"), "x#y")
+
+    def test_split_list(self):
+        self.assertEqual(split_list('card, "bank, transfer" ,'), ["card", "bank, transfer"])
 
 
 if __name__ == "__main__":

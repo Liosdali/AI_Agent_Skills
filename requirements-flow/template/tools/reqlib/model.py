@@ -24,11 +24,46 @@ def read_text(path: Path) -> str:
         raise ParseError("not valid UTF-8 (byte %d); save the file as UTF-8" % e.start)
 
 
+def _unquote(s: str) -> str:
+    s = s.strip()
+    if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
+        return s[1:-1]
+    return s
+
+
+def split_list(raw: str) -> List[str]:
+    # shortcut: no escape for '"' inside quotes; add one if a team needs it
+    items: List[str] = []
+    cur: List[str] = []
+    quoted = False
+    for ch in raw:
+        if ch == '"':
+            quoted = not quoted
+        if ch == "," and not quoted:
+            items.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    items.append("".join(cur))
+    return [u for u in (_unquote(i) for i in items) if u]
+
+
+def _cut_comment(raw: str) -> str:
+    raw = " " + raw
+    quoted = False
+    for i, ch in enumerate(raw):
+        if ch == '"':
+            quoted = not quoted
+        elif ch == "#" and not quoted and raw[i - 1].isspace():
+            return raw[:i].strip()
+    return raw.strip()
+
+
 def _value(raw: str):
-    raw = re.split(r"\s#", " " + raw, maxsplit=1)[0].strip()
+    raw = _cut_comment(raw)
     if raw.startswith("[") and raw.endswith("]"):
-        return [p.strip() for p in raw[1:-1].split(",") if p.strip()]
-    return raw
+        return split_list(raw[1:-1])
+    return _unquote(raw)
 
 
 def parse_frontmatter(text: str) -> Tuple[dict, str]:
