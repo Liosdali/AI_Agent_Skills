@@ -1,35 +1,134 @@
 ---
 name: req-write
-description: Turns an inbox file into requirement files. Proposes a triage of each line, waits for approval, writes one EARS requirement per file and marks the inbox lines.
-argument-hint: "[inbox file]"
+description: The single entry for new requirements. Takes a free-text request of any size or an inbox file, triages it, asks rounds of questions in a refine file and writes small, testable requirement files linked to that file.
+argument-hint: "[request text or inbox file]"
 ---
 
-# Write requirements from an inbox file
+# Write requirements from a request
 
-Inbox file: $ARGUMENTS
+Input: $ARGUMENTS
 
 Run all commands from the repo root. Read the `Requirements root:` line in `AGENTS.md`; `<req-root>` below is that folder (`.` means the repo root).
 
+Files in this skill's folder:
+- `refine-format.md`: the refine file format, its rules and a worked sample. Read it before you write a refine file.
+- `questions/*.md`: question banks. Read only the ones that fit the request (step 6).
+
 ## Steps
 
-1. Read `AGENTS.md`, then `<req-root>/req.config`, `<req-root>/team.md`, `<req-root>/glossary.md` and `<req-root>/templates/requirement.md`. Read the inbox file (in `<req-root>/inbox/`). If none was given, ask which one.
-2. Triage. Propose a table with one row per list item (`- ` line): line number, the text, class (need, constraint, bug or task) and a one-line reason. Needs and constraints become requirements. Bugs and tasks are skipped. Wait for the user's approval or corrections.
-3. For each approved need or constraint, create `<req-root>/reqs/<area>/REQ-<area>-<slug>.md` from `<req-root>/templates/requirement.md`:
-   - `id` equals the file name, `area` equals the folder, `status: draft`, `author` is a handle from `team.md`, `source: inbox/<file>#L<n>` (relative to `<req-root>`).
-   - `## Statement`: one sentence in one EARS pattern, in the language of `req.config`. Use glossary terms. Avoid the words in the smell list.
-   - `## Acceptance criteria`: at least one testable Given/When/Then.
-   - Anything unknown or ambiguous goes to `## Open questions` as `- [ ] <question> (owner: <handle>)`, with an owner from `team.md`. If no owner is clear, ask the user.
-4. Append a marker to each inbox line: `→ REQ-<id>` or `→ skip: <reason>`. Append only; keep the original text.
-5. Run `sh tools/req.sh check`. Fix your requirement files until it has no errors (unmarked inbox items only warn on commit, but the PR check fails on them). Do not change the check, the lists or the tools.
+### 1. Read the rules and the input
+
+1. Read `AGENTS.md`, then `<req-root>/req.config`, `<req-root>/team.md`, `<req-root>/glossary.md` and `<req-root>/templates/requirement.md`.
+2. The input is free text or an inbox file in `<req-root>/inbox/`. If there is no input, ask for the request.
+3. Ask the user for their handle in `team.md` if it is not clear. Do not guess it.
+
+### 2. Intake
+
+1. Free text: write it to `<req-root>/inbox/<handle>-<YYYY-MM-DD>.md`, with today's date. Write one `- ` item per non-empty line. Keep the text unchanged apart from the `- ` prefix.
+2. If that file exists, append the new items at its end. Do not change the lines already there.
+3. An inbox file: work on its items that have no `→` marker.
+4. An item may already have an open tree: its marker is `→ RF-<slug>`, or a refine file with `status: open` names the item in `source:`. Open that refine file and continue at step 6.
+
+### 3. Triage
+
+1. Propose a table with one row per item: line number, text, class, size and a one-line reason.
+2. Classes:
+   - `need`: behaviour someone wants. A visible change on a screen, such as a button colour, is a `need` or a `change`, never a `task`.
+   - `constraint`: a fixed limit, such as a technology choice or a rule from outside.
+   - `bug`: behaviour that is wrong today. It becomes a requirement in the form "If <condition>, then the system shall <response>.", with the reproduction steps as acceptance criteria.
+   - `change`: alters behaviour that an existing requirement states. Search `<req-root>/reqs/` as step 4 describes before you use this class, and name that requirement in the reason. It becomes a new requirement with `supersedes:`.
+   - `task`: work with no behaviour, such as "upgrade the library". It is skipped with a reason.
+3. Size is your estimate for the whole item: `XS`, `S`, `M`, `L` or `XL`. An item above `S` is split by the question rounds.
+4. Wait for the user's approval or corrections. Ask no question about content before the table is approved.
+
+### 4. Facts first
+
+Look up what you can before you ask. Facts are your job; decisions are the person's.
+- For a `change`, and for any item that names existing behaviour, search `<req-root>/reqs/` for the screen, the terms and the area. Name the requirement it changes. If no requirement states that behaviour, the item is a `need`; tell the user.
+- Use the terms in `glossary.md` and the handles in `team.md`.
+- If the request names a screen, section or row and a code repo is at hand, check that the place exists (folder, route or component). If it does not exist, ask about it first.
+- A request may state a solution. Ask for the need behind it when the need would change what gets built. Example: "make the button red" because "nobody sees it" may need a visibility requirement, not only a colour.
+
+### 5. Refine file
+
+1. Every approved item except a `task` gets a refine file (its question tree), even a one-line change. Create `<req-root>/refine/<slug>.md` as described in `refine-format.md`.
+2. Set `id: RF-<slug>`, `source:` the inbox item (`inbox/<file>#L<n>`), `author:` the requester's handle and `status: open`. Copy the item text unchanged under `## Request`.
+3. Append the marker `→ RF-<slug>` to the inbox item.
+4. Mark a `task` item `→ skip: <reason>`.
+
+### 6. Question rounds
+
+1. Write each question as a node before you ask it: `question:`, `options:`, `recommended:` and `owner:` (the handle of the person you ask).
+2. The frontier is every unanswered node whose parent is answered, plus an unanswered root. Ask the whole frontier in one round. Leave out nodes owned by someone who is not in this session.
+3. Number the questions. Give each question two to four options and one recommendation with a one-line reason. Put the recommended option first.
+4. In Claude Code, use the multiple-choice question tool (`AskUserQuestion`) when it is available. Always allow a free-text answer. If the tool takes fewer questions than the frontier holds, split the round over several calls.
+5. Take questions from the banks that fit the request:
+   - `questions/product.md`: a product or a large feature.
+   - `questions/ui.md`: anything on a screen.
+   - `questions/data.md`: fields, validation, limits, retention.
+   - `questions/access.md`: who may do it, roles, audit.
+   - `questions/tech.md`: language, framework, database, hosting, third-party services.
+   - `questions/quality.md`: measurable targets such as response time.
+6. Skip a question when no answer would change what gets built.
+7. Let the depth follow the request. A narrow change needs one or two rounds. A product needs round after round, one area at a time.
+8. After each round, write each answer to its node: `answer:`, `source:` and `by:`. Delete `owner:`.
+   - `source: suggestion`: the person chose one or more offered options. Write each option's exact text from `options:`, without labels such as "(recommended)".
+   - `source: user`: the person answered in their own words, or changed an option's text.
+   - `by:` is the handle of the person who answered.
+9. If the person does not know, keep the node open and set `owner:` to the person they name. If they name nobody, leave `owner:` out and report the node as "no owner".
+10. Add the next nodes that the answers open (`children:` on the parent, `parent:` on the child). Continue until the frontier is empty or the user stops.
+
+### 7. Scope
+
+1. Ask the scope question first on every branch: which parts of it belong in this release. Let the person choose several options. The recommendation is the smallest set that meets the need.
+2. Put each part the person defers into that node's `out_of_scope:` list, in the words of the option. Never drop a cut part without a record.
+3. Only parts of the requested work are cuts. An option that is simply not chosen in a detail question, such as a colour, is not a cut.
+4. Cut work comes back later through a new inbox item and a new refine file with `continues:` and `continues_item:` (see `refine-format.md`).
+
+### 8. Leaves
+
+A node is a leaf when its answer states one behaviour or one constraint that one requirement can carry. For each leaf:
+1. Create `<req-root>/reqs/<area>/REQ-<area>-<slug>.md` from `<req-root>/templates/requirement.md`. The `id` equals the file name and `area` equals the folder.
+2. Set `status: draft`, `author:` the user's handle from `team.md` and `source:` the inbox item. Set `depends_on:` to the requirements this one needs first, if any.
+3. Set `refine: RF-<slug>#N<k>` to the leaf node. Add the requirement ID to that node's `reqs:`.
+4. Set `size: XS` or `size: S`. `S` is one focused change that Claude Code can finish and test in one session (about one developer-day). If it is larger, the node is not a leaf: ask more questions and split it into children.
+5. Set `type: functional`, `quality` or `constraint`. Each technology choice from `questions/tech.md` is its own `type: constraint` requirement.
+6. Set `screen: <menu>/<screen>#<section>` when the behaviour shows on a screen. Use the names you checked in step 4.
+7. `## Statement`: one sentence in one EARS pattern, at most 30 words, in the language of `req.config`. Use glossary terms. Avoid the words in the smell list.
+8. `## Acceptance criteria`: one line per criterion, `- [AC<n>] Given ..., when ..., then ... (test: <layer>)`, numbered from 1 in ascending order. The layer is `unit`, `integration`, `e2e` or `manual`. Pick the lowest layer that proves the criterion; use `manual` only when no automated test can.
+9. Write exact values as values: amounts with currency, limits, colour codes, and UI text in quotes.
+10. For a `change`, set `supersedes:` to the old ID and set the old requirement's `status: superseded`. Change nothing else in the old file. The new requirement restates everything of the old one that still holds.
+11. Put anything still unknown into a new node with an owner. Do not guess it into the requirement.
+12. When every node is answered and leads to children, requirements, cuts or a `no_requirement:` reason, ask the user to close the tree. `closed` is final. With their agreement, set the refine file's `status: closed`.
+
+### 9. Inbox markers
+
+1. Append only after the item text. Never change the item text.
+2. While the tree has no requirement, the marker is `→ RF-<slug>`.
+3. Once leaves exist, the marker lists the tree's requirement IDs: `→ REQ-a, REQ-b`. Update the list when you add a leaf.
+
+### 10. Check
+
+Run `sh tools/req.sh check`. Fix your files until it has no errors. Unmarked inbox items only warn on commit, but the PR check fails on them. Do not change the check, the lists or the tools. If an error needs a person, such as a node without an owner, report it.
 
 ## Do not
 
 - Commit or push without asking the user.
-- Answer open questions yourself or record an assumption on your own. Ask the owner, or record an assumption only when the user says so.
-- Edit existing inbox text, existing requirements nobody asked you to change, `req.config`, `team.md`, `glossary.md` or the smell lists.
+- Answer a question yourself, choose an option for the user or record an assumption on your own. Ask the owner, or record an assumption only when the user says so.
+- Invent an owner or a handle.
+- Write `source: user` for an option you offered.
+- Close a tree (`status: closed`) with an open node.
+- Write a requirement larger than `S`. Split it through more questions.
+- Edit a closed refine file. New work on it goes through a new refine file with `continues:`.
+- Drop a part the user cut from scope. It goes to `out_of_scope:`.
+- Edit existing inbox text, existing requirements nobody asked you to change, `req.config`, `team.md`, `glossary.md` or the smell lists. For a `change`, only the old requirement's `status` changes.
+- Edit generated files: `result.md`, `summary-*.md` or `<req-root>/releases/**`.
 - Put two requirements in one file or two sentences in one statement.
 - Delete a file.
 
 ## Result
 
-Tell the user: the files written, the inbox lines marked, the check result and the open questions grouped by owner.
+End every session with this summary, in this order:
+1. Summary: three to five lines on what was asked, what was decided and what is left.
+2. Decisions needed: one line per open node, `RF-<slug>#N<k> · <question> · owner: <handle>`. Write "no owner" when there is none. Add each unchecked open question in a requirement with its owner.
+3. Files: the inbox, refine and requirement files written or changed, the inbox lines marked and the check result.

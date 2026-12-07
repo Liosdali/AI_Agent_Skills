@@ -8,6 +8,10 @@ import unittest
 from pathlib import Path
 
 import helpers  # noqa: F401  (sets up sys.path)
+from helpers import base_files, make_repo, req_text
+from reqlib.checks import check_requirements
+from reqlib.model import load_glossary, load_requirements, load_smells, load_team, parse_frontmatter
+from reqlib.refine import check_refines, load_refines
 from reqlib.report import parse_report
 from reqlib.votes import _options, parse_vote, validate_vote
 
@@ -15,9 +19,17 @@ SKILLS = Path(__file__).resolve().parent.parent / "skills"
 FILL = {"ID": "REQ-pay-a", "slug": "refund", "handle": "ayse"}
 
 
-def samples(skill: str):
-    text = (SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
+def samples(skill: str, name: str = "SKILL.md"):
+    text = (SKILLS / skill / name).read_text(encoding="utf-8")
     return [textwrap.dedent(b) for b in re.findall(r"```markdown\n(.*?)```", text, re.S)]
+
+
+def sample_path(text: str) -> str:
+    """Each refine-format.md sample is a whole file; its path follows from its frontmatter:
+    RF-<slug> -> refine/<slug>.md, REQ-<area>-<slug> -> reqs/<area>/<id>.md."""
+    fm, _ = parse_frontmatter(text)
+    rid = fm["id"]
+    return "refine/%s.md" % rid[3:] if rid.startswith("RF-") else "reqs/%s/%s.md" % (fm["area"], rid)
 
 
 def fill(text: str) -> str:
@@ -40,6 +52,30 @@ class SkillSampleTest(unittest.TestCase):
         v = parse_vote(fill(vote))
         self.assertEqual(validate_vote(v, "ayse", 1, ["A", "B"], ["ayse"]), [])
         self.assertEqual({o: g.value for o, g in v.grades.items()}, {"A": 4, "B": 1})
+
+    def test_req_write_refine_sample_is_valid(self):
+        blocks = samples("req-write", "refine-format.md")
+        for b in blocks:  # samples are concrete files: no <placeholder>, no "a | b"
+            self.assertEqual(fill(b), b)
+        files = base_files()
+        files["reqs/pay/REQ-pay-refund-limit.md"] = req_text()  # base_files' refine/pay.md links to it
+        paths = [sample_path(fill(b)) for b in blocks]
+        self.assertEqual(len(set(paths)), len(paths), paths)
+        files.update(zip(paths, (fill(b) for b in blocks)))
+        repo = make_repo(files)
+        reqs, load_issues = load_requirements(repo, ".")
+        refines, refine_load_issues = load_refines(repo, ".")
+        team = load_team(repo, ".")
+        issues = load_issues + refine_load_issues + check_refines(refines, reqs, team) + check_requirements(
+            reqs, team, load_glossary(repo, "."), load_smells(repo, ".", "en"), "en")
+        self.assertEqual(["%s: %s: %s" % (i.level, i.where, i.message) for i in issues], [])
+        # the sample keeps what it teaches: a closed two-node tree, a quoted colour, a change
+        tree = next(r for r in refines if r.id == "RF-pay-button-colour")
+        self.assertEqual((tree.status, len(tree.nodes)), ("closed", 2))
+        self.assertEqual(tree.node("N2").fields["answer"], "#1A73E8")
+        new = next(q for q in reqs if q.supersedes)
+        self.assertEqual(new.refine, "RF-pay-button-colour#N2")
+        self.assertEqual(next(q for q in reqs if q.id == new.supersedes).status, "superseded")
 
 
 if __name__ == "__main__":

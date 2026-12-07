@@ -1,0 +1,233 @@
+# Refine file format
+
+A refine file holds the question tree of one inbox item. It records every question, the options offered, the answer, who gave it and where each answer led. `sh tools/req.sh check` reads it. The worked sample at the end passes the check; copy its shape.
+
+## Path and frontmatter
+
+Path: `<req-root>/refine/<slug>.md`. The slug uses lowercase letters, digits and `-`. The `id` is `RF-` plus the file name without `.md`.
+
+| Key | Value |
+|---|---|
+| `id` | `RF-<slug>`, equal to the file name |
+| `source` | The inbox item, relative to `<req-root>`: `inbox/<file>#L<n>` |
+| `author` | The handle in `team.md` of the person who made the request |
+| `status` | `open` until the tree is done; `closed` when every node is answered and resolved |
+| `continues` | Optional. `RF-<slug>#N<k>`: the node of an older tree that cut this work |
+| `continues_item` | Required with `continues`. The cut item, exactly as it is written in that node's `out_of_scope:` |
+
+No other frontmatter key is allowed.
+
+## Body
+
+1. `## Request` comes first. Under it, the inbox item text, copied unchanged. It must not be empty.
+2. Then one section per node. The heading is `## N<k> · <title>`: `N`, a number, a space, the middle dot `·`, a space, a short title. Copy the `·` from this file. Node numbers are unique in the file; gaps are allowed.
+3. Every non-empty line in a node is `key: value`. Do not write prose or `- ` lines in a node.
+
+## Node keys
+
+| Key | When | Value |
+|---|---|---|
+| `question` | Always | One question, ending with `?` |
+| `options` | When you offer choices | A list of the offered answers |
+| `recommended` | With `options` | A list; every item must also be in `options` |
+| `owner` | Node not answered | The `team.md` handle of the person who must answer |
+| `answer` | Node answered | The answer |
+| `source` | Node answered | `suggestion` when the person chose offered options; `user` when they answered in their own words |
+| `by` | Node answered | The `team.md` handle of the person who answered |
+| `parent` | Every node except the root | The node this one came from |
+| `children` | Answer opens new questions | A list of node IDs; each child has `parent:` set to this node |
+| `reqs` | Node is a leaf | A list of requirement IDs; each requirement has `refine: RF-<slug>#N<k>` naming this node |
+| `out_of_scope` | Parts cut from this release | A list, in the words of the options that were cut |
+| `no_requirement` | Answered, nothing to build | A one-line reason |
+
+Delete `owner:` when the node gets its answer.
+
+## Values
+
+- Lists are inline: `options: [card, bank transfer]`.
+- A `#` after a space starts a comment. A `,` separates list items, and also the parts of an unquoted answer.
+- Put double quotes around a value or a list item that holds `#` or `,`: `answer: "#1A73E8"`, `options: ["Pay, then ship", "Ship first"]`. Without the quotes, `answer: #1A73E8` is an empty answer with a comment.
+- Several chosen options: `answer: card, bank transfer`. One chosen option that holds a comma: write it as a list, `answer: ["Pay, then ship"]`.
+- With `source: suggestion`, every part of the answer must be the exact text of an option.
+
+## Rules the check enforces
+
+Each broken rule is an error.
+
+- `id` equals `RF-<file name>`; only the frontmatter keys above; `status` is `open` or `closed`; `author` is in `team.md`; `source` is set; `## Request` is present and not empty.
+- Node headings match `## N<k> · <title>`; no duplicate node; only the node keys above.
+- Every node has `question:`.
+- A node without an answer has `owner:` with a `team.md` handle.
+- A node with an answer has `source:` (`suggestion` or `user`), `by:` (a `team.md` handle) and at least one of `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`.
+- `recommended:` items are in `options:`. With `source: suggestion`, the answer parts are in `options:`.
+- `parent:` names an existing node, and the parent chain has no cycle. Each entry in `children:` exists and has `parent:` set to this node.
+- Each ID in `reqs:` exists, and that requirement's `refine:` names this file and node. Each requirement's `refine:` names an existing file and node that lists it in `reqs:`.
+- `status: closed` needs every node answered.
+- A requirement with status `approved`, `in-progress` or `done` needs its refine file `closed`.
+- `continues:` names an existing node, and `continues_item:` is in that node's `out_of_scope:`.
+
+The check does not judge whether a node is really a leaf or whether a named screen exists. You do that in `req-write`.
+
+## Lifecycle
+
+- A new file starts `open`. Nodes are added and answered over one or more sessions and people.
+- Set `status: closed` when every node is answered and leads to children, requirements, cuts or a `no_requirement` reason.
+- `closed` is final. Do not edit a closed file. Once a requirement that links to it is in a baseline (`req/<X>` tag), the check fails when its content changes or the file is deleted.
+- Cut work comes back as a new inbox item and a new refine file with `continues:` and `continues_item:`.
+
+## Worked sample: a button colour change
+
+Ayse writes one inbox line, `inbox/ayse-2026-12-08.md` line 1:
+
+```text
+- Change the colour of the button under the summary section on the order detail page to the new brand blue.
+```
+
+Facts first: `reqs/orders/REQ-orders-pay-button.md` already states the button and its grey colour, so triage classes the item `change`. The same Pay now button also shows on the order list page. Two questions follow. N1 asks for the scope and cuts the order list page. N2 asks for the exact colour. The colour codes hold `#`, so they are quoted.
+
+The tree, `refine/pay-button-colour.md`:
+
+```markdown
+---
+id: RF-pay-button-colour
+source: inbox/ayse-2026-12-08.md#L1
+author: ayse
+status: closed
+---
+## Request
+Change the colour of the button under the summary section on the order detail page to the new brand blue.
+
+## N1 · Release scope
+question: Which Pay now buttons change colour in this release?
+options: [Pay now button on the order detail page, Pay now button on the order list page]
+recommended: [Pay now button on the order detail page]
+answer: Pay now button on the order detail page
+source: suggestion
+by: ayse
+children: [N2]
+out_of_scope: [Pay now button on the order list page]
+
+## N2 · Button colour
+parent: N1
+question: Which background colour should the Pay now button have?
+options: ["#1A73E8", "#174EA6"]
+recommended: ["#1A73E8"]
+answer: "#1A73E8"
+source: suggestion
+by: ayse
+reqs: [REQ-orders-pay-button-blue]
+```
+
+N2 is a leaf. Its requirement, `reqs/orders/REQ-orders-pay-button-blue.md`, supersedes the old one. It restates everything of the old requirement that still holds, because the old one stops counting:
+
+```markdown
+---
+id: REQ-orders-pay-button-blue
+title: Brand blue Pay now button on the order detail page
+area: orders
+type: functional
+status: draft
+size: XS
+author: ayse
+release:
+screen: orders/order-detail#summary
+refine: RF-pay-button-colour#N2
+depends_on: []
+supersedes: REQ-orders-pay-button
+source: inbox/ayse-2026-12-08.md#L1
+review_by:
+---
+## Statement
+While an order is unpaid, the system shall show a Pay now button with background colour #1A73E8 under the summary section of the order detail page.
+
+## Rationale
+The button uses the new brand blue.
+
+## Acceptance criteria
+- [AC1] Given an unpaid order, when the user opens the order detail page, then the summary section shows a button labelled "Pay now". (test: e2e)
+- [AC2] Given an unpaid order, when the Pay now button is shown, then its background colour is #1A73E8. (test: unit)
+- [AC3] Given a paid order, when the user opens the order detail page, then the summary section shows no Pay now button. (test: e2e)
+
+## Open questions
+
+## Assumptions
+```
+
+The old requirement, `reqs/orders/REQ-orders-pay-button.md`. Its only edit is `status: superseded`:
+
+```markdown
+---
+id: REQ-orders-pay-button
+title: Pay now button on the order detail page
+area: orders
+type: functional
+status: superseded
+size: S
+author: mehmet
+release: 2026-S50
+screen: orders/order-detail#summary
+refine: RF-order-pay#N1
+depends_on: []
+supersedes:
+source: inbox/mehmet-2026-11-02.md#L3
+review_by:
+---
+## Statement
+While an order is unpaid, the system shall show a Pay now button with background colour #5F6368 under the summary section of the order detail page.
+
+## Rationale
+
+## Acceptance criteria
+- [AC1] Given an unpaid order, when the user opens the order detail page, then the summary section shows a button labelled "Pay now". (test: e2e)
+- [AC2] Given an unpaid order, when the Pay now button is shown, then its background colour is #5F6368. (test: unit)
+- [AC3] Given a paid order, when the user opens the order detail page, then the summary section shows no Pay now button. (test: e2e)
+
+## Open questions
+
+## Assumptions
+```
+
+The old requirement keeps its link to its own closed tree, `refine/order-pay.md`. Mehmet answered in his own words, so the source is `user`. The answer holds `#` and `,`, so it is quoted:
+
+```markdown
+---
+id: RF-order-pay
+source: inbox/mehmet-2026-11-02.md#L3
+author: mehmet
+status: closed
+---
+## Request
+Users must be able to pay an unpaid order from the order detail page.
+
+## N1 · Pay button
+question: Where does the user start the payment of an unpaid order?
+options: [a button under the summary section, a button in the page header]
+recommended: [a button under the summary section]
+answer: "A grey button, #5F6368, under the summary section, labelled Pay now"
+source: user
+by: mehmet
+reqs: [REQ-orders-pay-button]
+```
+
+A week later, Zeynep asks for the cut part. Her inbox item gets a new tree that continues N1 of the button tree. The tree is open, so its unanswered node names an owner:
+
+```markdown
+---
+id: RF-order-list-pay-button
+source: inbox/zeynep-2026-12-15.md#L1
+author: zeynep
+status: open
+continues: RF-pay-button-colour#N1
+continues_item: Pay now button on the order list page
+---
+## Request
+Use the brand blue for the Pay now button on the order list page too.
+
+## N1 · Release scope
+question: Which buttons on the order list page change colour in this release?
+options: [Pay now button, all primary buttons]
+recommended: [Pay now button]
+owner: zeynep
+```
+
+The inbox markers for these items: `→ RF-order-list-pay-button` while Zeynep's tree has no requirement, and `→ REQ-orders-pay-button-blue` on Ayse's line.
