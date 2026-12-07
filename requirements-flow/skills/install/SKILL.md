@@ -1,0 +1,43 @@
+---
+name: install
+description: Installs the Requirements Flow kit into the open Git repository. Adds the requirement template, the check script, hooks, CI and AI agent rules.
+argument-hint: "[req root, team or language]"
+disable-model-invocation: true
+---
+
+# Install the Requirements Flow kit
+
+Extra information from the user: $ARGUMENTS
+
+The kit files are in this folder: `${CLAUDE_PLUGIN_ROOT}`
+
+## Steps
+
+1. Read `${CLAUDE_PLUGIN_ROOT}/README.md`.
+2. Confirm that the working folder is a Git repository. If it is not, stop and ask the user whether to run `git init`.
+3. Look at the repository and choose the `install.sh` options:
+   - `--req-root`: The folder that holds the requirements. `.` for a dedicated requirements repo (default), or a folder such as `requirements` inside a code repo.
+   - `--owner`: GitHub user or team for CODEOWNERS, for example `@org/requirements`. If you are not sure, ask the user. Do not guess.
+   - `--lang`: `tr` or `en`, the language of the requirement text. If you are not sure, ask the user.
+4. Show the values you chose and the command you will run. Wait for the user's approval.
+5. After approval, install the kit:
+
+   ```sh
+   sh "${CLAUDE_PLUGIN_ROOT}/install.sh" "<repo root>" --req-root <dir> --owner <team> --lang <tr|en>
+   ```
+
+   If Windows PowerShell does not recognize `sh`, use the PowerShell command in `README.md`.
+6. Tell the user the "Remaining steps" list from the command's output. Remind them to fill in `team.md` (one line per person, in facilitator order) and to run `sh tools/req.sh check` once.
+
+## Do not
+
+- Commit or push without asking the user.
+- Overwrite or change an existing `AGENTS.md`, `CLAUDE.md` or `.claude/settings.json` without asking the user.
+- Invent team members, handles or emails for `team.md`.
+- Change existing requirements or inbox files.
+
+## Result
+
+Tell the user: the values used, the files added, the check result and the remaining steps.
+
+The plugin does not protect the repository by itself. Point out that the files that bind the team and other AI tools must be committed and that the GitHub rule must be turned on.

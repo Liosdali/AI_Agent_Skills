@@ -1,0 +1,50 @@
+---
+name: req-decide
+description: Helps people settle comparison findings. Light findings get a decision from the PR author. Full findings get an options file and a vote run with the tally script.
+argument-hint: "[finding or CONFLICT-slug]"
+---
+
+# Settle findings
+
+Target: $ARGUMENTS
+
+Run all commands from the repo root. Paths below are relative to the requirements root.
+
+## Steps
+
+1. Read the report in `reports/` and find the findings without a `decision:`. Each finding has a `path:`; if in doubt, run `sh tools/req.sh path <ID...>` again.
+2. Light findings: explain the four choices to the PR author (`merge`, `cancel`, `depend`, `accepted-difference`) with the consequence of each. Write the choice the author names into `decision:`. Do not choose for them. Any teammate can set `decision: vote` to move a light finding to the full path.
+3. Full findings: write `decisions/CONFLICT-<slug>/options.md` with options A, B, ... Each option lists facts only (affected requirements, quality issues) and an `affects:` line. No scores, no recommendation.
+4. Run `sh tools/req.sh tally CONFLICT-<slug> --start`. It assigns the facilitator and writes `facilitator.md`. Set the finding's `decision:` to `vote: CONFLICT-<slug>`.
+5. Explain the vote file. Each voter writes only their own `r1/<handle>.md` and commits it to the PR's own branch:
+
+   ```markdown
+   ---
+   voter: <handle>
+   round: 1
+   ---
+   ## A
+   grade: 4
+   ## B
+   grade: 1
+   consequence: ...
+   evidence: ...
+   alternative: ...
+   ```
+
+   Grades: 5 full support, 4 support, 3 can accept, 2 concern (needs `reason:`), 1 objection (needs `consequence:`, `evidence:`, `alternative:`), 0 abstain. A grade 1 missing a field counts as 2.
+6. On request, run `sh tools/req.sh tally CONFLICT-<slug> --status` and show it. Only the facilitator closes a round: on request, run `sh tools/req.sh tally CONFLICT-<slug> --close` and show `result.md` or `summary-r1.md`.
+7. After a `tied` result, the facilitator starts a new conflict folder (for example `CONFLICT-<slug>-2`) with a merged option. Help write its `options.md`, run `--start` for it and point the finding's decision to it.
+8. Run `sh tools/req.sh check --base origin/main` and report the result.
+
+## Do not
+
+- Write a vote or a grade for anyone, or write another person's vote file.
+- Reject an objection yourself. The facilitator judges it; you may give a hint if asked.
+- Edit `result.md`, `summary-*.md` or `releases/**`.
+- Invent facts in `options.md`.
+- Commit or push without asking the user.
+
+## Result
+
+Tell the user: the decisions written, the conflicts opened, the tally status and what each person still has to do.

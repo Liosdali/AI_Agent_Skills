@@ -1,0 +1,44 @@
+name: Test requirements-flow
+
+on:
+  push:
+    paths:
+      - ".claude-plugin/**"
+      - "requirements-flow/**"
+      - ".github/workflows/test-requirements-flow.yml"
+      - ".gitattributes"
+  pull_request:
+    paths:
+      - ".claude-plugin/**"
+      - "requirements-flow/**"
+      - ".github/workflows/test-requirements-flow.yml"
+      - ".gitattributes"
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Run the unit tests
+        shell: bash
+        run: python -m unittest discover -s requirements-flow/tests -v
+      - name: Run the install tests
+        shell: bash
+        run: bash requirements-flow/tests/test-install.sh
+
+  python38:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+      - name: Run the unit tests
+        run: python -m unittest discover -s requirements-flow/tests -v

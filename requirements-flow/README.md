@@ -1,0 +1,123 @@
+# Requirements Flow Kit
+
+This kit gives a team one way to turn gathered to-dos, meeting notes and ideas into requirements, compare them, settle conflicts with equal voice and hand one Markdown file per release to whoever implements it.
+
+People write and decide. AI agents draft, check and compare. Scripts gate: the same input gives the same verdict and the same release file on any machine.
+
+## Stages
+
+| # | Stage | Who | Exit condition |
+|---|---|---|---|
+| 1 | Intake: raw input copied verbatim into `inbox/` | Person | File committed |
+| 2 | Triage + write (`req-write`) | Agent | Every inbox item marked `→ REQ-x` or `→ skip: <reason>` |
+| 3 | Clarify: open questions go to their owner | People | No unchecked open question on approved requirements |
+| 4 | Self-check (`req-check`) | Script + agent | Script clean |
+| 5 | Compare (`req-compare`): writes `reports/<branch>.md` | Agent, CI verifies | Report present and fresh |
+| 6 | Settle + approve (`req-decide`) | People, script gates | All findings decided, one teammate approves the PR |
+| 7 | Compile + baseline (`req-compile`): `releases/<release>.md`, tag `req/<release>` | Script | Compile passes |
+| ↺ | Change: a baselined requirement changes only through a new requirement with `supersedes:` | Agent + people | New release file lists the change |
+
+## How it protects the flow
+
+| Protection | File | Effect |
+|---|---|---|
+| Rules | `AGENTS.md`, `CLAUDE.md` | The team and AI learn the rules here. Following them is not guaranteed. |
+| Immediate warning | `.claude/settings.json` | Claude Code runs the check after every edit. It blocks edits to the tools, CI files and generated files. |
+| Commit block | `.githooks/pre-commit` | A failing check cannot be committed. It can be skipped with `--no-verify`. |
+| Merge block | `.github/workflows/requirements.yml`, `.github/CODEOWNERS` | A PR with a failing check, a stale report or an undecided finding cannot be merged. Every team member owns every path, so one teammate's approval merges. |
+
+## Requirements
+
+- **Git:** On Windows, [Git for Windows](https://git-scm.com/download/win), which includes Git Bash.
+- **Python 3.8 or later:** The scripts use only the standard library. `tools/req.sh` looks for `python3`, `python` and `py -3`.
+- **GitHub:** Only for the merge block. `gh` is optional; without it, open PRs are not compared.
+
+## Choose an install path
+
+| Path | For |
+|---|---|
+| Claude Code plugin | Claude Code users |
+| Install script | Users of other tools and anyone who prefers to install by hand |
+
+The plugin only works in the Claude Code of the person who installed it. The files that bind the team are committed to the repository.
+
+### Install as a Claude Code plugin
+
+```text
+/plugin install requirements-flow --marketplace Liosdali/AI_Agent_Skills
+```
+
+Open Claude Code in the Git repository that gets the kit and run:
+
+```text
+/requirements-flow:install
+```
+
+Claude chooses the settings, shows the command and asks for your approval. It does not commit or push.
+
+### Install with the script
+
+```sh
+git clone https://github.com/Liosdali/AI_Agent_Skills.git
+cd AI_Agent_Skills/requirements-flow
+sh install.sh /path/to/repo --owner @org/requirements --lang en
+```
+
+If Windows PowerShell does not recognize `sh`:
+
+```powershell
+& "$env:ProgramFiles\Git\bin\sh.exe" install.sh "C:\path\to\repo" --owner "@org/requirements" --lang en
+```
+
+| Option | Meaning |
+|---|---|
+| `--req-root <dir>` | Folder for the requirements, relative to the repo root. `.` (default) for a dedicated repo, or for example `requirements` in a code repo. |
+| `--owner <team>` | GitHub user or team for CODEOWNERS. |
+| `--lang tr\|en` | Language of the requirement text and the smell checks. Default `en`. |
+
+The script never overwrites an existing file, and it does not commit or push. Its "Remaining steps" output lists what to do by hand. Then fill in `team.md`, commit, and add a branch rule that requires the `requirements` check.
+
+## Decision rules
+
+- **Which path:** `sh tools/req.sh path <ID...>` says `full` if any involved requirement is in the latest baseline tag, is `in-progress` or `done`, or has dependents. Otherwise it is `light`.
+- **Light path:** The PR author writes `decision:` as `merge`, `cancel`, `depend` or `accepted-difference`. The team's lazy-consensus window (72 hours for objections) is a team rule that CI does not enforce. Any teammate can set `decision: vote` to move the finding to the full path.
+- **Full path:** The agent writes `decisions/CONFLICT-<slug>/options.md` with facts and no scores. `tally --start` assigns a facilitator: the next handle in `team.md` after the previous conflict's facilitator, skipping authors of the involved requirements. Each person writes only their own vote file on the PR's branch. People added to `team.md` after `options.md` do not vote.
+- **Grades:** 5 full support, 4 support, 3 can accept, 2 concern (needs `reason:`), 1 objection (needs `consequence:`, `evidence:`, `alternative:`), 0 abstain. An incomplete objection counts as 2.
+- **Closing a round:** At least two thirds of the team must have voted. The facilitator runs `tally --close` after quorum and two business days, or as soon as everyone has voted. Non-voters are left out, not counted as 3.
+- **Winner:** Majority Judgment: the highest median grade wins (lower median for an even count; ties are broken by removing one median grade from each tied option and repeating). Abstentions are not counted. In round 1, options with a valid objection are out. If none is left, round 2 opens and objections no longer block.
+- **A tie that cannot be broken** gives `result: tied`. The facilitator starts a new conflict folder (for example `CONFLICT-<slug>-2`) with a merged option and points the finding's decision to it.
+- **Objections that were kept** are recorded in `result.md`. The winning requirements get `review_by: <next release>` and appear in that release's "Revisit" section.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `sh` is not recognized | You are in PowerShell. Open Git Bash or use the PowerShell command above. |
+| Python not found | Install Python 3.8 or later. `tools/req.sh` tries `python3`, `python` and `py -3`. On Windows the `python3` Store stub does not work; install Python from python.org. |
+| The report is stale | A requirement file changed after the report was written. Run `req-compare` again. |
+| Base ref missing | Run `git fetch origin`, or give the right ref with `--base`. In CI the checkout needs full history (`fetch-depth: 0`). |
+| `... is not a Git repository` | Run `git init` in the folder. |
+| A commit is blocked | Fix the error in the output. Do not use `--no-verify`. |
+| A vote is rejected | The voter must be in `team.md` and the last commit touching the file must use that person's git email. |
+| Claude Code cannot edit a protected file | This is expected. Make the change by hand. |
+
+## Working on the kit
+
+```text
+requirements-flow/
+├─ .claude-plugin/  # Plugin definition
+├─ README.md        # This guide
+├─ install.sh       # Install script
+├─ agents/          # Read-only reviewer used by req-compare
+├─ skills/          # install, req-write, req-check, req-compare, req-decide, req-compile
+├─ template/        # Files copied into the repository
+└─ tests/           # Kit tests
+```
+
+```sh
+python -m unittest discover -s tests -v
+bash tests/test-install.sh
+claude plugin validate .
+```
+
+Increase `version` in `.claude-plugin/plugin.json` whenever the kit changes.
