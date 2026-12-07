@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from datetime import date
 from pathlib import Path
 from typing import List, Optional
 
@@ -15,8 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reqlib.baseline import check_baseline  # noqa: E402
 from reqlib.checks import check_inbox, check_requirements  # noqa: E402
 from reqlib.report import _baseline_ids, check_pr, finding_path, hashes  # noqa: E402
-from reqlib.model import (load_config, load_glossary, load_requirements,  # noqa: E402
+from reqlib.model import (ParseError, load_config, load_glossary, load_requirements,  # noqa: E402
                           load_smells, load_team)
+from reqlib.votes import start, tally  # noqa: E402
 
 
 def cmd_check(args) -> int:
@@ -52,6 +54,26 @@ def cmd_path(args) -> int:
     return 0
 
 
+def cmd_tally(args) -> int:
+    today = args.today or date.today()
+    try:
+        if args.start:
+            print("facilitator: %s" % start(REPO, REQ_ROOT, args.conflict, today))
+            return 0
+        r = tally(REPO, REQ_ROOT, args.conflict, args.close, today)
+    except (ValueError, ParseError) as e:
+        print("error: %s: %s" % (args.conflict, e))
+        return 1
+    lines = ["error: %s" % e for e in r["errors"]]
+    lines.append("%s round %d: %d of %d voted (%s); quorum %s; can close: %s" % (
+        args.conflict, r["round"], len(r["voted"]), len(r["electorate"]), ", ".join(r["voted"]) or "none",
+        "met" if r["quorum_met"] else "not met", "yes" if r["can_close"] else "no"))
+    if "status" in r:
+        lines.append("result: %s%s" % (r["status"], " " + r["winner"] if r.get("winner") else ""))
+    print("\n".join(lines))
+    return 1 if r["errors"] else 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     for s in (sys.stdout, sys.stderr):
         s.reconfigure(encoding="utf-8", errors="replace")
@@ -67,6 +89,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("path", help="print light or full path for requirement IDs")
     p.add_argument("ids", nargs="+")
     p.set_defaults(fn=cmd_path)
+    t = sub.add_parser("tally", help="start, inspect or close a conflict vote")
+    t.add_argument("conflict", help="CONFLICT-<slug>")
+    mode = t.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--start", action="store_true", help="assign the facilitator")
+    mode.add_argument("--status", action="store_true", help="show votes and whether the round can close")
+    mode.add_argument("--close", action="store_true", help="close the round and write the result")
+    t.add_argument("--today", type=date.fromisoformat, help="YYYY-MM-DD (default: today)")
+    t.set_defaults(fn=cmd_tally)
     args = ap.parse_args(argv)
     return args.fn(args)
 

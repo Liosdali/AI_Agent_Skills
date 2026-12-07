@@ -8,6 +8,7 @@ from typing import Dict, List, Optional, Tuple
 
 from .gitutil import changed_files, current_branch, git, latest_baseline_tag, read_tree, ref_exists
 from .model import Issue, ParseError, Requirement, _join, _value, parse_frontmatter, read_text
+from .votes import as_list, read_result
 
 _HEADING = re.compile(r"^### (F\d+) · (duplicate|overlap|conflict|dependency)$")
 _VOTE = re.compile(r"^vote: CONFLICT-[a-z0-9]+(-[a-z0-9]+)*$")
@@ -101,11 +102,23 @@ def _baseline_ids(repo: Path, req_root: str) -> set:
     return ids
 
 
-def check_decision(f: Finding, path: str) -> Optional[str]:
+def check_decision(f: Finding, path: str, repo: Path, req_root: str,
+                   reqs: List[Requirement]) -> Optional[str]:
     """Return an error message, or None if the decision is valid for the path."""
     if not f.decision:
         return "%s: decision is empty" % f.fid
     if _VOTE.match(f.decision):
+        conflict = f.decision[len("vote: "):]
+        try:
+            res = read_result(repo, req_root, conflict)
+        except ParseError as e:
+            return "%s: %s result.md: %s" % (f.fid, conflict, e)
+        if not res or res.get("status") != "decided":
+            return "%s: %s has no decided result.md; run req.py tally %s --close" % (f.fid, conflict, conflict)
+        review_by = {r.id: r.review_by for r in reqs}
+        missing = [i for i in as_list(res.get("review_required")) if not review_by.get(i)]
+        if missing:
+            return "%s: %s kept objections; set review_by on %s" % (f.fid, conflict, ", ".join(missing))
         return None
     if path == "full":
         return "%s: full-path finding needs 'vote: CONFLICT-<slug>'" % f.fid
@@ -137,7 +150,7 @@ def check_pr(repo: Path, req_root: str, base: str, reqs: List[Requirement]) -> L
         want = finding_path(f.ids, reqs, baseline)
         if f.path != want:
             issues.append(Issue("error", rel, "%s: path is '%s', expected '%s'" % (f.fid, f.path, want)))
-        msg = check_decision(f, want)
+        msg = check_decision(f, want, repo, req_root, reqs)
         if msg:
             issues.append(Issue("error", rel, msg))
     return issues

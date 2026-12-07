@@ -115,7 +115,9 @@ class PrTests(unittest.TestCase):
         self.commit(self.good_report(finding(["REQ-pay-d"], "full", "merge")))
         self.assertTrue(any("vote" in i.message for i in self.pr()))
         self.commit({"reports/feat-x.md": self.good_report(
-            finding(["REQ-pay-d"], "full", "vote: CONFLICT-refund"))["reports/feat-x.md"]})
+            finding(["REQ-pay-d"], "full", "vote: CONFLICT-refund"))["reports/feat-x.md"],
+            "decisions/CONFLICT-refund/result.md": "---\nconflict: CONFLICT-refund\nstatus: decided\n"
+                                                   "round: 1\nwinner: A\nreview_required: []\n---\n"})
         self.assertEqual(self.pr(), [])
 
     def test_pr_empty_decision(self):

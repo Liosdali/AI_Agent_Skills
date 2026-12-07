@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass, field
-from typing import Dict, List
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
-from .model import ParseError, parse_frontmatter, parse_sections
+from .gitutil import last_commit_email
+from .model import (ParseError, _join, _value, load_requirements, load_team, parse_frontmatter,
+                    parse_sections, read_text)
 
 
 @dataclass
@@ -89,3 +95,175 @@ def majority_judgment(grades: Dict[str, List[int]]) -> List[str]:
             return alive
         for o in alive:
             pool[o].remove(top)
+
+
+# Part 2: facilitator, tally and result (spec §10.3-10.6). A script decides, never an AI.
+
+_CONFLICT = re.compile(r"^CONFLICT-[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def as_list(v) -> List[str]:
+    return v if isinstance(v, list) else ([v] if v else [])
+
+
+def business_days(start: date, end: date) -> int:
+    return sum(1 for n in range(1, (end - start).days + 1) if (start + timedelta(n)).weekday() < 5)
+
+
+def next_facilitator(order: List[str], previous: Optional[str], skip: set) -> str:
+    i = order.index(previous) + 1 if previous in order else 0
+    ring = order[i:] + order[:i]
+    return next((h for h in ring if h not in skip), ring[0])
+
+
+def _folder(repo: Path, req_root: str, conflict: str) -> Tuple[str, Path]:
+    if not _CONFLICT.match(conflict):
+        raise ValueError("conflict name must look like CONFLICT-<slug>: %s" % conflict)
+    rel = _join(req_root, "decisions", conflict)
+    return rel, Path(repo) / rel
+
+
+def _frontmatter(path: Path, hint: str) -> Tuple[dict, str]:
+    if not path.is_file():
+        raise ValueError("%s missing; %s" % (path.name, hint))
+    return parse_frontmatter(read_text(path))
+
+
+def _options(folder: Path) -> Tuple[List[str], Dict[str, List[str]]]:
+    fm, body = _frontmatter(folder / "options.md", "write the options first (req-compare)")
+    opts = sorted(as_list(fm.get("options")))
+    if not opts:
+        raise ValueError("options.md lists no options")
+    secs = parse_sections(body)
+    affects = {o: next((as_list(_value(l[len("affects:"):])) for l in secs.get(o, "").split("\n")
+                        if l.startswith("affects:")), []) for o in opts}
+    return opts, affects
+
+
+def _write(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def start(repo: Path, req_root: str, conflict: str, today: date) -> str:
+    rel, folder = _folder(repo, req_root, conflict)
+    if (folder / "facilitator.md").exists():
+        raise ValueError("%s/facilitator.md already exists" % rel)
+    _, affects = _options(folder)
+    past = []
+    for f in folder.parent.glob("*/facilitator.md"):
+        fm = parse_frontmatter(read_text(f))[0]
+        past.append((str(fm.get("started", "")), f.parent.name, str(fm.get("facilitator", ""))))
+    ids = {i for a in affects.values() for i in a}
+    reqs, _ = load_requirements(repo, req_root)
+    order = [m.handle for m in load_team(repo, req_root)]
+    if not order:
+        raise ValueError("team.md lists no members")
+    who = next_facilitator(order, max(past)[2] if past else None, {r.author for r in reqs if r.id in ids})
+    _write(folder / "facilitator.md",
+           "---\nfacilitator: %s\nelectorate: [%s]\nstarted: %s\nrejected: []\n---\n# Facilitator\n\n"
+           "Record objections you reject as `<handle>:<option>` in `rejected:`; they count as grade 2.\n"
+           % (who, ", ".join(order), today.isoformat()))
+    return who
+
+
+def _median(gs: List[int]) -> str:
+    nz = sorted(g for g in gs if g)
+    return str(nz[(len(nz) - 1) // 2]) if nz else "-"
+
+
+def _says(g: Grade) -> str:
+    return " / ".join(g.fields[k] for k in ("consequence", "evidence", "alternative") if g.fields.get(k))
+
+
+def _bullets(items: List[str]) -> str:
+    return "".join("- %s\n" % i for i in items) if items else "None.\n"
+
+
+def _summary(conflict: str, opts: List[str], votes: List[Vote], eff, today: date) -> str:
+    out = ["---\nstarted: %s\n---\n# Round 1 summary: %s\n\nEvery option had an objection, so round 2 is "
+           "open. Grade again in `r2/<handle>.md` with `round: 2`; objections no longer block.\n" % (today, conflict)]
+    for o in opts:
+        gs = [eff(v, o) for v in votes]
+        objections = sorted(_says(v.grades[o]) for v in votes if eff(v, o) == 1)
+        concerns = sorted(t for t in (v.grades[o].fields.get("reason") or _says(v.grades[o])
+                                      for v in votes if eff(v, o) == 2) if t)
+        out.append("\n## %s\n\n| 5 | 4 | 3 | 2 | 1 | 0 |\n|---|---|---|---|---|---|\n| %s |\n\n"
+                   "### Objections\n\n%s\n### Concerns\n\n%s"
+                   % (o, " | ".join(str(gs.count(n)) for n in range(5, -1, -1)),
+                      _bullets(objections), _bullets(concerns)))
+    return "".join(out)
+
+
+def tally(repo: Path, req_root: str, conflict: str, close: bool, today: date) -> dict:
+    rel, folder = _folder(repo, req_root, conflict)
+    fac, _ = _frontmatter(folder / "facilitator.md", "run tally --start first")
+    electorate = as_list(fac.get("electorate"))
+    rejected = set(as_list(fac.get("rejected")))
+    opts, affects = _options(folder)
+    summary = folder / "summary-r1.md"
+    rnd = 2 if summary.is_file() else 1
+    started = date.fromisoformat(str((parse_frontmatter(read_text(summary))[0] if rnd == 2 else fac)
+                                     .get("started", "")))
+    emails = {m.handle: m.email for m in load_team(repo, req_root)}
+    votes: Dict[str, Vote] = {}
+    errors: List[str] = []
+    for f in sorted((folder / ("r%d" % rnd)).glob("*.md")):
+        where = "%s/r%d/%s" % (rel, rnd, f.name)
+        try:
+            v = parse_vote(read_text(f))
+            errs = validate_vote(v, f.stem, rnd, opts, electorate)
+        except ParseError as e:
+            errs = [str(e)]
+        if close and not errs and last_commit_email(repo, where) != emails.get(v.voter):
+            errs.append("vote is not committed with %s's team.md email" % v.voter)
+        errors += ["%s: %s" % (where, m) for m in errs]
+        if not errs:
+            votes[v.voter] = v
+    voted = sorted(votes)
+    quorum = math.ceil(2 * len(electorate) / 3)
+    refusal = None
+    if (folder / "result.md").exists():
+        refusal = "result.md already exists"
+    elif len(voted) < quorum:
+        refusal = "no quorum: %d of %d needed votes" % (len(voted), quorum)
+    elif business_days(started, today) < 2 and not set(electorate) <= set(voted):
+        refusal = "round %d started %s; close after two business days or once everyone voted" % (rnd, started)
+    out = {"round": rnd, "voted": voted, "electorate": electorate, "quorum_met": len(voted) >= quorum,
+           "can_close": not errors and refusal is None, "errors": errors}
+    if not close or not out["can_close"]:
+        if close and refusal:
+            errors.append("%s: %s" % (rel, refusal))
+        return out
+
+    ballots = [votes[h] for h in voted]
+
+    def eff(v: Vote, o: str) -> int:
+        return effective(v.grades[o], "%s:%s" % (v.voter, o) in rejected)
+
+    grades = {o: sorted((eff(v, o) for v in ballots), reverse=True) for o in opts}
+    eligible = [o for o in opts if 1 not in grades[o]] if rnd == 1 else opts
+    if not eligible:
+        _write(summary, _summary(conflict, opts, ballots, eff, today))
+        out["status"] = "round2-open"
+        return out
+    best = majority_judgment({o: [g for g in grades[o] if g] for o in eligible})
+    winner = best[0] if len(best) == 1 else ""
+    kept = ["%s · %s · %s" % (v.voter, winner, _says(v.grades[winner]))
+            for v in ballots if winner and eff(v, winner) == 1]
+    dropped = ["%s · %s · %s" % (v.voter, o, _says(v.grades[o])) for v in ballots for o in opts
+               if is_objection(v.grades[o]) and "%s:%s" % (v.voter, o) in rejected]
+    out.update(status="decided" if winner else "tied", winner=winner)
+    table = "".join("| %s | %s | %s |\n" % (o, _median(grades[o]), ", ".join(map(str, grades[o]))) for o in opts)
+    note = ("\nRound 1: options with an objection were not eligible: %s.\n"
+            % ", ".join(o for o in opts if o not in eligible)) if len(eligible) < len(opts) else ""
+    _write(folder / "result.md",
+           "---\nconflict: %s\nstatus: %s\nround: %d\nwinner:%s\nreview_required: [%s]\n---\n# Result: %s\n\n"
+           "| option | median | grades |\n|---|---|---|\n%s%s\n## Objections kept\n\n%s\n## Rejected objections\n\n%s"
+           % (conflict, out["status"], rnd, " " + winner if winner else "",
+              ", ".join(affects[winner] if kept else []), conflict, table, note, _bullets(kept), _bullets(dropped)))
+    return out
+
+
+def read_result(repo: Path, req_root: str, conflict: str) -> Optional[dict]:
+    p = _folder(repo, req_root, conflict)[1] / "result.md"
+    return parse_frontmatter(read_text(p))[0] if p.is_file() else None
