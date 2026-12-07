@@ -166,6 +166,7 @@ def start(repo: Path, req_root: str, conflict: str, today: date) -> str:
     _write(folder / "facilitator.md",
            "---\nfacilitator: %s\nelectorate: [%s]\nstarted: %s\nrejected: []\n---\n# Facilitator\n\n"
            "Record objections you reject as `<handle>:<option>` in `rejected:`; they count as grade 2.\n"
+           "`rejected_r1:` is written by tally when round 1 closes into round 2; do not edit it.\n"
            % (who, ", ".join(order), today.isoformat()))
     return who
 
@@ -245,6 +246,14 @@ def decide(opts: List[str], affects: Dict[str, List[str]], ballots: List[Vote], 
     return out
 
 
+def _record_r1(path: Path, rejected: set) -> None:
+    """Freeze the rejections in force when round 1 closes, so later ones apply to round 2 only."""
+    lines = read_text(path).split("\n")
+    end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    keep = [l for l in lines[1:end] if l.partition(":")[0].strip() != "rejected_r1"]
+    _write(path, "\n".join(lines[:1] + keep + ["rejected_r1: [%s]" % ", ".join(sorted(rejected))] + lines[end:]))
+
+
 def _setup(repo: Path, req_root: str, conflict: str):
     rel, folder = _folder(repo, req_root, conflict)
     fac, _ = _frontmatter(folder / "facilitator.md", "run tally --start first")
@@ -255,20 +264,23 @@ def _setup(repo: Path, req_root: str, conflict: str):
 
 def verify_result(repo: Path, req_root: str, conflict: str, res: dict) -> Optional[str]:
     """Recompute a closed conflict from its committed votes, writing nothing. None if result.md matches."""
-    rel, folder, _, electorate, rejected, opts, affects, emails = _setup(repo, req_root, conflict)
+    rel, folder, fac, electorate, rejected, opts, affects, emails = _setup(repo, req_root, conflict)
     for rnd in (1, 2):
         votes, errors = _ballots(repo, rel, folder, rnd, opts, electorate, emails, True)
         if errors:
             return "; ".join(errors)
         if len(votes) < _quorum(electorate):
             return "round %d has %d of %d needed votes" % (rnd, len(votes), _quorum(electorate))
-        d = decide(opts, affects, [votes[h] for h in sorted(votes)], rejected, rnd)
+        in_force = set(as_list(fac["rejected_r1"])) if rnd == 1 and "rejected_r1" in fac else rejected
+        d = decide(opts, affects, [votes[h] for h in sorted(votes)], in_force, rnd)
         if d["status"] != "round2-open":
             break
-    got = (str(res.get("status", "")), str(res.get("winner", "")), as_list(res.get("review_required")))
-    want = (d["status"], d["winner"], d["review_required"])
+    got = (str(res.get("round", "")), str(res.get("status", "")), str(res.get("winner", "")),
+           as_list(res.get("review_required")))
+    want = (str(rnd), d["status"], d["winner"], d["review_required"])
     if got != want:
-        return "result.md has status %s, winner '%s', review_required %s; the votes give %s, '%s', %s" % (got + want)
+        return ("result.md has round %s, status %s, winner '%s', review_required %s; "
+                "the votes give round %s, %s, '%s', %s" % (got + want))
     return None
 
 
@@ -301,6 +313,7 @@ def tally(repo: Path, req_root: str, conflict: str, close: bool, today: date) ->
     out["status"] = d["status"]
     if d["status"] == "round2-open":
         _write(summary, _summary(conflict, opts, ballots, eff, today))
+        _record_r1(folder / "facilitator.md", rejected)
         return out
     kept = ["%s · %s · %s" % (v.voter, winner, _says(v.grades[winner])) for v in d["kept"]]
     dropped = ["%s · %s · %s" % (v.voter, o, _says(v.grades[o])) for v in ballots for o in opts

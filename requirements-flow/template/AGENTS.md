@@ -83,6 +83,7 @@ Requirements root: `.`
 - Vote file: frontmatter `voter: <handle>` and `round: <n>`, then one `## <option>` section per option with `grade: 0-5`. Grades: 5 full support, 4 support, 3 can accept, 2 concern (needs `reason:`), 1 objection (needs `consequence:`, `evidence:`, `alternative:`), 0 abstain.
 - Each person writes only their own vote file, on the PR's branch.
 - The PR check recomputes `result.md` from the committed votes; a hand-written or edited result fails.
+- The facilitator records rejected objections in `facilitator.md` `rejected:`. When round 1 closes into round 2, the script writes `rejected_r1:` there (the rejections round 1 used); nobody edits it.
 - After a `tied` result, the facilitator starts a new conflict folder (for example `CONFLICT-<slug>-2`) with a merged option and points the finding's decision to it.
 
 ## Never

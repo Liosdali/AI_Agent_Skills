@@ -142,6 +142,7 @@ class TallyTest(unittest.TestCase):
         self.assertIn("unclear approval owner", text)
         for h in HANDLES:
             self.assertNotIn(h, text)
+        self.assertIn("rejected_r1: []\n", read(self.repo, "facilitator.md"))
         self.assertIsNone(read_result(self.repo, ".", C))
         self.assertEqual(tally(self.repo, ".", C, False, D3)["round"], 2)
 
@@ -259,6 +260,34 @@ class PrGateTest(unittest.TestCase):
         vote(self.repo, "mehmet", 2, A=4, B=3)
         vote(self.repo, "zeynep", 2, A=OBJ, B=3)
         self.assertEqual(tally(self.repo, ".", C, True, D3)["winner"], "A")
+
+    def round2_with_late_rejection(self):
+        """Round 1 opens round 2; the facilitator rejects zeynep:A only before closing round 2."""
+        self.assertEqual(start(self.repo, ".", C, D), "mehmet")
+        vote(self.repo, "ayse", 1, A=5, B=OBJ)
+        vote(self.repo, "mehmet", 1, A=4, B="grade: 2\nreason: unclear approval owner")
+        vote(self.repo, "zeynep", 1, A=OBJ, B=5)
+        self.assertEqual(tally(self.repo, ".", C, True, D3)["status"], "round2-open")
+        fac = (Path(self.repo) / DIR / "facilitator.md").read_text(encoding="utf-8")
+        write(self.repo, DIR + "/facilitator.md", fac.replace("rejected: []", "rejected: [zeynep:A]"))
+        vote(self.repo, "ayse", 2, A=3, B=OBJ)
+        vote(self.repo, "mehmet", 2, A=3, B=5)
+        vote(self.repo, "zeynep", 2, A=OBJ, B=5)
+        r = tally(self.repo, ".", C, True, D3)
+        self.assertEqual((r["errors"], r["status"], r["winner"]), ([], "decided", "B"))
+        self.assertEqual(read_result(self.repo, ".", C)["review_required"], ["REQ-pay-b"])
+        self.set_review_by("REQ-pay-b")
+
+    def test_round2_rejection_not_applied_to_round1(self):
+        self.round2_with_late_rejection()
+        self.assertEqual(self.pr(), [])
+
+    def test_edited_rejected_r1_rejected(self):
+        self.round2_with_late_rejection()
+        fac = (Path(self.repo) / DIR / "facilitator.md").read_text(encoding="utf-8")
+        self.assertIn("rejected_r1: []", fac)
+        write(self.repo, DIR + "/facilitator.md", fac.replace("rejected_r1: []", "rejected_r1: [zeynep:A]"))
+        self.assertTrue(any("does not match the votes" in m for m in self.pr()), self.pr())
 
     def test_no_result(self):
         self.assertTrue(any("result.md" in m for m in self.pr()), self.pr())

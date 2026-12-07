@@ -47,7 +47,7 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
    ```
 
    Grades: 5 full support, 4 support, 3 can accept, 2 concern (needs `reason:`), 1 objection (needs `consequence:`, `evidence:`, `alternative:`), 0 abstain. A grade 1 missing a field counts as 2.
-6. On request, run `sh tools/req.sh tally CONFLICT-<slug> --status` and show it. Only the facilitator closes a round. Before `--close`, the facilitator records each objection they reject in `facilitator.md` as `rejected: [<handle>:<option>, ...]`; a rejected objection counts as grade 2. On request, run `sh tools/req.sh tally CONFLICT-<slug> --close` and show `result.md` or `summary-r1.md`.
+6. On request, run `sh tools/req.sh tally CONFLICT-<slug> --status` and show it. Only the facilitator closes a round. Before `--close`, the facilitator records each objection they reject in `facilitator.md` as `rejected: [<handle>:<option>, ...]`; a rejected objection counts as grade 2. When round 1 closes into round 2, the script writes `rejected_r1:` into `facilitator.md` (the rejections round 1 used); the facilitator does not edit it, and later `rejected:` entries count for round 2 only. On request, run `sh tools/req.sh tally CONFLICT-<slug> --close` and show `result.md` or `summary-r1.md`.
 7. After a `tied` result, the facilitator starts a new conflict folder (for example `CONFLICT-<slug>-2`) with a merged option. Help write its `options.md`, run `--start` for it and point the finding's decision to it.
 8. Run `sh tools/req.sh check --base origin/main` and report the result. The check recomputes `result.md` from the committed votes and `facilitator.md`; a result that does not match fails.
 
