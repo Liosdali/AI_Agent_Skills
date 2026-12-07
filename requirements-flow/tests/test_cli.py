@@ -116,6 +116,32 @@ class CliTest(unittest.TestCase):
         self.assertIn("error: team.md: ", out)
         self.assertNotIn("Traceback", err)
 
+    def test_commands_with_req_root(self):
+        files = {"requirements/" + k: v for k, v in base_files().items()}
+        files["requirements/reqs/pay/REQ-pay-a.md"] = req_text(id="REQ-pay-a", status="approved", release="2026-S50")
+        files["requirements/reqs/pay/REQ-pay-b.md"] = req_text(id="REQ-pay-b")
+        files["requirements/decisions/CONFLICT-refund/options.md"] = (
+            "---\nconflict: CONFLICT-refund\noptions: [A, B]\n---\n## A\naffects: [REQ-pay-a]\n\n## B\naffects: [REQ-pay-b]\n")
+        repo = make_repo(files)
+        shutil.copytree(str(TOOLS), str(repo / "tools"), ignore=shutil.ignore_patterns("__pycache__"))
+        git(repo, "checkout", "-b", "feat")
+        (repo / "requirements/reqs/pay/REQ-pay-b.md").write_text(req_text(id="REQ-pay-b", title="Other"), encoding="utf-8")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-m", "edit")
+        env = dict(os.environ, REQ_ROOT="requirements")
+        code, out, err = run_req(repo, "check", env=env)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Requirements check: 0 error(s), 0 warning(s)", out)
+        code, out, err = run_req(repo, "compare-hash", "--base", "main", env=env)
+        self.assertEqual(code, 0, out + err)
+        self.assertRegex(out, r"base_hash: [0-9a-f]{64}\r?\nhead_hash: [0-9a-f]{64}")
+        code, out, err = run_req(repo, "tally", "CONFLICT-refund", "--start", env=env)
+        self.assertEqual((code, out.strip()), (0, "facilitator: mehmet"), err)
+        self.assertTrue((repo / "requirements/decisions/CONFLICT-refund/facilitator.md").is_file())
+        code, out, err = run_req(repo, "compile", "--release", "2026-S50", env=env)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("### REQ-pay-a", (repo / "requirements/releases/2026-S50.md").read_text(encoding="utf-8"))
+
     def test_turkish_output_survives_legacy_console(self):
         env = dict(os.environ, PYTHONUTF8="0")
         env.pop("PYTHONIOENCODING", None)
