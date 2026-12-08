@@ -1,6 +1,6 @@
 # Requirements Flow v2: From Any Request to Verified Code — Design
 
-Date: 2026-12-08 · Status: draft, awaiting approval · Extends: `2026-12-07-requirements-flow-design.md` (v1)
+Date: 2026-12-08 · Status: implemented · Extends: `2026-12-07-requirements-flow-design.md` (v1)
 
 Marks: **[user]** = decided by the user in the design conversation. **[call]** = the designer's call, open to correction. **[src: …]** = idea taken from a reviewed repo (n8n-io/n8n, earendil-works/pi). Unmarked = follows from a marked decision.
 
@@ -301,3 +301,15 @@ Each step ends with tests green, `claude plugin validate .` passing and the READ
 - Turkish forms of the writing rule and the warnings.
 - How the "options from distinct answers" are written into `options.md` for a team node conflict.
 - Whether Claude Code reads `.agents/skills/`; if it does, document how to avoid duplicates with the plugin.
+
+## Deviations from this design
+
+The build changed these points. This section wins over the text above.
+
+- The verify report lives at `<req-root>/reports/verify/<X>.md`, not `reports/verify-<X>.md`. A branch named `verify/<X>` would make the PR check read the verify report as its comparison report.
+- Unknown keys in a refine file are errors. `## Request` must be present and not empty.
+- A `closed_with_missing` that covers the whole audience allows no `answer:`. The node resolves only through `out_of_scope:` or `no_requirement:`.
+- The facilitator of a team-node vote is picked from the electorate (the `electorate:` list in `options.md`), not from all of `team.md`. An empty `electorate: []` is an error.
+- In `trace`, a release requirement with no criteria counts as missing.
+- `compile` fails on a missing or invalid refine link.
+- The exit condition of stage 9 is "no drift or gap", not only "no drift".

@@ -9,7 +9,7 @@ People write and decide. AI agents draft, check and compare. Scripts gate: the s
 | # | Stage | Who | Exit condition |
 |---|---|---|---|
 | 1 | Intake: raw input copied verbatim into `inbox/` | Person | File committed |
-| 2 | Triage + refine + write (`req-write`): question rounds in `refine/<slug>.md`, then small requirements | Agent + people | Every inbox item marked (`→ RF-<slug>` while the tree is open, then `→ REQ-x`, or `→ skip: <reason>`; commits only warn, the PR check fails); a refine file linked from a requirement is `closed` before the requirement is `approved` |
+| 2 | Triage + refine + write (`req-write`): question rounds in `refine/<slug>.md`, then small requirements | Agent + people | Every inbox item marked (`→ RF-<slug>` while the tree is open, then `→ REQ-x, REQ-y`, or `→ skip: <reason>`; commits only warn, the PR check fails); a refine file linked from a requirement is `closed` before the requirement is `approved` |
 | 3 | Clarify: open questions go to their owner | People | No unchecked open question on approved requirements |
 | 4 | Self-check (`req-check`) | Script + agent | Script clean |
 | 5 | Compare (`req-compare`): writes `reports/<branch>.md` | Agent, CI verifies | Report present and fresh |
@@ -59,6 +59,22 @@ Statements that run over 30 words or hold more than one sentence get a warning.
 | Commit block | `.githooks/pre-commit` | A failing check cannot be committed. It can be skipped with `--no-verify`. Unmarked inbox items only warn here, so raw intake can be committed. |
 | Merge block | `.github/workflows/requirements.yml`, `.github/CODEOWNERS` | A PR with a failing check, a stale report, an undecided finding or a `result.md` that does not match the committed votes cannot be merged. The team owns the requirements root (`*` in a dedicated repo, `/<req-root>/` in a code repo) and the kit's files, so one teammate's approval merges them; other code keeps its own owners. |
 | Line endings | `.gitattributes` | LF only for the kit's scripts, the hook and the Markdown under the requirements root; other files keep the repo's own rules. |
+
+## Files in the repo
+
+```text
+<req-root>/
+├─ inbox/        # raw input, copied verbatim
+├─ refine/       # one question tree per item: RF-<slug>
+├─ reqs/<area>/  # one requirement per file
+├─ reports/      # comparison reports <branch>.md; verify reports in reports/verify/<release>.md
+├─ decisions/    # CONFLICT-<slug>/ folders for votes
+├─ releases/     # compiled <release>.md (generated)
+├─ templates/, team.md, glossary.md, req.config, smells-*.txt
+tools/, .githooks/, .github/, .claude/   # at the repo root
+```
+
+Commands (run from the repo root, with `sh tools/req.sh` in front): `check`, `compare-hash --base <ref>`, `path <ID...>`, `tally <CONFLICT> --start|--status|--close`, `compile --release <X>` and `trace --release <X> [--code <dir>] [--id <REQ-id>]`. `trace` finds the `<ID>#AC<n>` markers in the code repo and exits 1 while an automated criterion has no marker.
 
 ## From 1.x
 
@@ -138,6 +154,9 @@ The script never overwrites an existing file, and it does not commit or push. It
 | The report is stale | A requirement file changed after the report was written. Run `req-compare` again. |
 | Base ref missing | Run `git fetch origin`, or give the right ref with `--base`. In CI the checkout needs full history (`fetch-depth: 0`). |
 | `... is not a Git repository` | Run `git init` in the folder. |
+| `refine file ... is not closed` | A requirement is `approved` or compiled while its refine file is still open. Answer the open nodes through `req-write`, set `status: closed`, then try again. |
+| `size ... is too large` | `approved` and later need size `XS` or `S`. Ask more questions in `req-write` to split the requirement. |
+| `trace: <ID>#AC<n>: missing` | No test carries that marker. Add a test with `<ID>#AC<n>` in its name or a comment next to it, or run `req-implement`. `no acceptance criteria` means the requirement has no criteria lines; add them through `req-write`. |
 | A commit is blocked | Fix the error in the output. Do not use `--no-verify`. |
 | `commit requirement changes first` | `compare-hash`, `check --base` and `compile` read Git, so they refuse to run while the requirements folder has uncommitted changes. Commit them, then run the command again. |
 | A vote is rejected | The voter must be in `team.md` and the last commit touching the file must use that person's git email. |

@@ -52,7 +52,7 @@ Requirements root: `.`
 | 1 | Intake: raw input copied verbatim into `<req-root>/inbox/` | Person | File committed |
 | 2 | Triage + refine + write (`req-write`): each inbox item is classed need / constraint / bug / change / task; question rounds go in a refine file `<req-root>/refine/<slug>.md`; leaves become requirements; the item gets an appended marker (`→ RF-<slug>` while the tree is open, then `→ REQ-x, REQ-y`, or `→ skip: <reason>`) | Agent + people | Every inbox item marked (commits only warn; the PR check fails); every refine file linked from a requirement is `closed` before that requirement is `approved` |
 | 3 | Clarify: open questions go to their owner; unanswered ones become recorded assumptions | People | No unchecked open question on approved requirements |
-| 4 | Self-check (`req-check`): script checks; agent reviews against ISO 29148 (necessary, singular, unambiguous, verifiable) and within-set duplicates/contradictions | Script + agent | Script clean |
+| 4 | Self-check (`req-check`): script checks; agent reviews against ISO 29148 (necessary, singular, unambiguous, verifiable, leaf) and within-set duplicates/contradictions | Script + agent | Script clean |
 | 5 | Compare (`req-compare`): agent compares the PR's requirements with `main` and open PRs; writes `<req-root>/reports/<branch>.md` | Agent, CI verifies | Report present and fresh |
 | 6 | Settle + approve (`req-decide`): every finding gets a decision | People, script gates | All findings decided, one teammate approves the PR |
 | 7 | Compile + baseline (`req-compile`): `<req-root>/releases/<release>.md`, then tag `req/<release>` | Script | Compile passes |
@@ -65,7 +65,7 @@ Requirements root: `.`
 - Start from `<req-root>/templates/requirement.md`. One requirement per file: `<req-root>/reqs/<area>/REQ-<area>-<slug>.md`.
 - Frontmatter is `key: value`, inline lists `[a, b]` and `#` comments (a space before `#`). Nothing else.
 - Statement: one sentence in one EARS pattern (When, While, If ... then, Where, or plain "The system shall"), at most 30 words. Turkish repos use the Turkish forms listed in the template.
-- Fields v2:
+- Fields:
   - `size`: `XS`, `S`, `M`, `L` or `XL`. `approved` and later need `XS` or `S`. `S` is one focused change that one agent session can finish and test (about one developer-day). Split anything larger.
   - `refine`: `RF-<slug>#N<k>`, the leaf node in `<req-root>/refine/<slug>.md` that this requirement came from. That node lists this ID in `reqs:`. `approved` and later need the refine file to be `closed`.
   - `screen`: optional, `<menu>/<screen>#<section>`, for example `checkout/payment#methods`.

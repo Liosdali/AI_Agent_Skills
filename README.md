@@ -5,7 +5,7 @@ Installable kits for projects that work with AI agents.
 | Kit | What it provides |
 |---|---|
 | [Project Architecture](project-architecture/README.md) | A file structure you can trace from a screen to its code, rules for AI agents and an automatic check that keeps everyone inside the structure |
-| [Requirements Flow](requirements-flow/README.md) | One format for team requirements, comparison against other people's work, equal-voice decisions on conflicts and one compiled file per release |
+| [Requirements Flow](requirements-flow/README.md) | From a one-line request to verified code: question rounds, small requirements, comparison against other people's work, equal-voice decisions on conflicts, one compiled file per release, implementation and verification |
 
 ## Quick start
 
