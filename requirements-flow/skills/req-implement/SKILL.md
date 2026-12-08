@@ -29,14 +29,14 @@ The release file is your only specification. Build what it states, with its exac
    - `## Out of scope`: work the team cut. Build none of it.
    - `## Changes`: `<old ID> → <new ID>`. The new requirement replaces the behaviour of the old one.
    - `## Decisions` and `## Revisit`: records for the team. They add no work.
-3. Run the code repo's tests once before you change anything. Note each test that already fails. Do not fix those tests; report them.
-4. Run the trace command for the whole release once. It exits 1 while criteria are missing; that is expected now. It shows which criteria already have marked tests, for example from an earlier session. A requirement whose criteria all list files may be done already: run its tests, check that they test its criteria, and go on to the next one.
+3. Run the code repo's tests once before you change anything. If they cannot run at all (the build fails, a tool is missing), stop and ask the user before you write anything. Note each test that already fails, except tests that carry a marker of this release: those are this release's own work (step 2.4). Do not fix the noted tests; report them.
+4. Run the trace command for the whole release once. It exits 1 while criteria are missing; that is expected now. Tests that already carry this release's markers are this release's own work, for example from an earlier session. For each requirement with such tests, run them and check that each one tests its criterion. If every non-manual criterion is covered and its tests pass, go on to the next requirement. Otherwise the requirement is not done: do step 3 for it, and keep the marked tests that check their criterion.
 
 ### 3. One requirement at a time
 
 Take the requirements in the order of `## Requirements`. Finish one before you start the next. Do not write code for a later requirement early.
 
-1. Read the statement, the criteria and the metadata line. A `type: constraint` requirement states a fixed limit, for example a technology. Follow it.
+1. Read the statement, the criteria and the metadata line. A `type: constraint` requirement states a fixed limit, for example a technology. Follow it. A `depends_on` ID that is not in this release must already be in the code: search for its markers (`<that ID>#AC`), or read its file in `<req-root>/reqs/` and find its behaviour.
 2. Find where the behaviour goes. With `screen: <menu>/<screen>#<section>` in a repo that uses the project-architecture layout (`docs/ARCHITECTURE.md`), the screen is `screens/<menu>/<screen>/` and the section is `sections/<section>/` under it. Otherwise find the screen by its route or component.
 3. Check the stop cases in section 4 before you write anything.
 4. Write the tests first, at least one for each criterion that is not `manual`:
@@ -46,10 +46,10 @@ Take the requirements in the order of `## Requirements`. Finish one before you s
    - Make the test check the criterion's Given, When and Then. A marker on a test that does not check its criterion is a false trace.
 5. Run the new tests. Each must fail because the behaviour is missing. If one passes before you change code, check that it tests the criterion. If it does, the code already has this behaviour; say so in the result.
 6. Implement the smallest change that makes the tests pass and does what the statement says. Use the release file's exact values in the code too. Add nothing that no requirement states: no extra option, field, message, screen or setting.
-7. If the requirement replaces an old one (`## Changes`), existing tests may carry the old ID's markers. Change those tests to the new behaviour and give them the new ID's markers. Change no other existing test.
+7. Change an existing test only where it asserts the exact old behaviour that this requirement's statement or a criterion replaces: the same element, the old value. Examples: a test that checks the old button colour, or a test with the old ID's markers when `## Changes` lists `<old ID> → <ID>`. Change its assertion to the new behaviour, and give it this requirement's marker if it now checks one of its criteria. Note each such test with its old and new assertion. Change no other existing test.
 8. Run the code repo's full test command and the other checks its rules name. Every test must pass, except the ones that failed before you started and the tests of a requirement you stopped on.
 9. Run the trace command with `--id <ID>`. Each criterion that is not `manual` must list a file, and the exit code must be 0. A `missing` line means the marker is absent or misspelled, or the test is not written yet. Fix the test; never add a marker on its own.
-10. Tell the user in one or two lines: the requirement, the files changed, the test result and the trace lines.
+10. Tell the user in one or two lines: the requirement, the files changed, the test result and the trace lines. Add each existing test you changed, with its old and new assertion.
 
 Marker examples (the ID is a sample):
 
@@ -64,9 +64,10 @@ it("REQ-example-refund#AC1 rejects a refund above the order total", ...)   test 
 Stop work on the requirement when any of these is true. Do not decide it in code, and do not pick the answer that looks obvious.
 - A value the code needs is not in the requirement: a limit, a text the user sees, a colour, a format, a time-out, an order.
 - The statement and a criterion, or two criteria, say different things.
-- The requirement conflicts with existing code, an existing test or another requirement, and `## Changes` does not list that change.
+- The requirement conflicts with existing code, an existing test or another requirement on behaviour that the requirement does not itself change.
 - A criterion cannot be tested at its layer here: the repo has no setup for that layer, or that layer cannot see the result.
 - The requirement has no acceptance criteria.
+- A `depends_on` requirement is not in this release and its behaviour is not in the code. Do not build it.
 - The work needs an item under `## Out of scope`, or behaviour that no requirement states.
 - The work needs a new runtime dependency, service or data store that no requirement names.
 - The place in the code is unclear: the screen, section or module does not exist, and the requirement does not say it is new.
@@ -104,7 +105,7 @@ When you stop:
 - Add behaviour, options or text that no requirement states.
 - Treat a `manual` criterion as checked. Only a person checks it.
 - Put a marker anywhere but on a test that checks that criterion.
-- Skip, weaken or delete a test to make the suite pass. Change an existing test only for a change listed under `## Changes`.
+- Skip, weaken or delete a test to make the suite pass. Change an existing test only where it asserts the old behaviour that this requirement replaces (step 3.7).
 - Call a requirement implemented while its tests fail or trace shows `missing` for it.
 - Write the stop report into an inbox yourself. The user takes it to `req-write`.
 - Edit the kit's files (`tools/req.*`, `tools/reqlib/**`) or the code repo's CI to make a check pass.
@@ -113,9 +114,10 @@ When you stop:
 ## Result
 
 End with this summary, in this order:
-1. Implemented: one line per requirement whose tests pass and whose trace lines all list a file. The trace output is the evidence, not your own claim. Requirement status stays unchanged.
+1. Implemented: one line per requirement whose tests pass and whose non-manual trace lines all list a file. The trace output is the evidence, not your own claim. Requirement status stays unchanged.
 2. Trace: the final output of the trace command for the whole release, unchanged.
 3. Tests: the test command, its result, and the tests that failed before you started.
-4. Stopped: each stop report, and the requirements you skipped because they depend on a stopped one.
-5. Manual checks: each `manual` criterion as `<ID>#AC<n>` with its text, for a person to check.
-6. Files changed. Next step: `req-verify` for this release.
+4. Changed tests: each existing test you changed, with its old and new assertion and the requirement that replaced the behaviour.
+5. Stopped: each stop report, and the requirements you skipped because they depend on a stopped one.
+6. Manual checks: each `manual` criterion as `<ID>#AC<n>` with its text, for a person to check.
+7. Files changed. Next step: `req-verify` for this release.
