@@ -78,6 +78,7 @@ class SampleTest(unittest.TestCase):
         team = tree.node("N11")  # a team node whose answers differ is settled by a vote
         self.assertEqual(team.fields["decision"], "vote: CONFLICT-charge-currency")
         self.assertEqual(len(list_value(team.fields["audience"])), 3)
+        self.assertEqual(team.fields["reqs"], ["REQ-checkout-charge-currency"])  # the vote resolves into a requirement
 
         leaves = [n for n in tree.nodes if n.fields.get("reqs")]
         self.assertEqual(sorted(i for n in leaves for i in list_value(n.fields["reqs"])),

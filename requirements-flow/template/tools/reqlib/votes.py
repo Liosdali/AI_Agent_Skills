@@ -179,11 +179,20 @@ def start(repo: Path, req_root: str, conflict: str, today: date) -> str:
     order = [m.handle for m in load_team(repo, req_root)]
     if not order:
         raise ValueError("team.md lists no members")
-    electorate = as_list(options_frontmatter(folder).get("electorate")) or order  # a team node's audience
-    for h in electorate:
-        if h not in order:
-            raise ValueError("options.md electorate: '%s' is not in team.md" % h)
-    who = next_facilitator(order, max(past)[2] if past else None, {r.author for r in reqs if r.id in ids})
+    fm = options_frontmatter(folder)
+    skip = {r.author for r in reqs if r.id in ids}
+    electorate = order
+    if "electorate" in fm:  # a team node's audience
+        electorate = list(dict.fromkeys(as_list(fm["electorate"])))
+        if not electorate:
+            raise ValueError("options.md electorate lists no handles")
+        for h in electorate:
+            if h not in order:
+                raise ValueError("options.md electorate: '%s' is not in team.md" % h)
+    ring = [h for h in order if h in electorate]
+    who = next_facilitator(ring, max(past)[2] if past else None, skip)
+    if who in skip and any(h not in skip for h in order):
+        who = next_facilitator(order, max(past)[2] if past else None, skip)  # every elector wrote an option
     _write(folder / "facilitator.md",
            "---\nfacilitator: %s\nelectorate: [%s]\nstarted: %s\nrejected: []\n---\n# Facilitator\n\n"
            "Record objections you reject as `<handle>:<option>` in `rejected:`; they count as grade 2.\n"

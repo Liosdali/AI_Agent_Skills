@@ -13,10 +13,8 @@ from .refine import parse_refine
 from .votes import as_list, read_result, verify_result
 
 _HEADING = re.compile(r"^### (F\d+) · (duplicate|overlap|conflict|dependency)$")
-_VOTE = re.compile(r"^vote: CONFLICT-[a-z0-9]+(-[a-z0-9]+)*$")
+_VOTE = re.compile(r"^vote:\s*(CONFLICT-[a-z0-9]+(?:-[a-z0-9]+)*)$")
 
-
-_REFINE_VOTE = re.compile(r"^vote:\s*(CONFLICT-[a-z0-9]+(?:-[a-z0-9]+)*)$")
 _LIGHT = ("merge", "cancel", "depend", "accepted-difference")
 
 
@@ -141,7 +139,7 @@ def _refine_vote_issues(repo: Path, req_root: str, base: str, reqs: List[Require
         except (ParseError, OSError):
             continue  # plain check reports unreadable refine files
         for n in refine.nodes:
-            m = _REFINE_VOTE.match(str(n.fields.get("decision", "")).strip())
+            m = _VOTE.match(str(n.fields.get("decision", "")).strip())
             msg = check_vote(m.group(1), repo, req_root, reqs) if m else None
             if msg:
                 out.append(Issue("error", p, "%s: %s" % (n.nid, msg)))
@@ -153,8 +151,9 @@ def check_decision(f: Finding, path: str, repo: Path, req_root: str,
     """Return an error message, or None if the decision is valid for the path."""
     if not f.decision:
         return "%s: decision is empty" % f.fid
-    if _VOTE.match(f.decision):
-        msg = check_vote(f.decision[len("vote: "):], repo, req_root, reqs)
+    m = _VOTE.match(f.decision)
+    if m:
+        msg = check_vote(m.group(1), repo, req_root, reqs)
         return "%s: %s" % (f.fid, msg) if msg else None
     if path == "full":
         return "%s: full-path finding needs 'vote: CONFLICT-<slug>'" % f.fid

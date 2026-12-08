@@ -110,6 +110,21 @@ class TallyTest(unittest.TestCase):
             start(self.repo, ".", C, D)
         self.assertIn("bob", str(cm.exception))
 
+    def electorate_start(self, value):
+        write(self.repo, DIR + "/options.md", OPTIONS.replace("options: [A, B]", "options: [A, B]\nelectorate: " + value))
+        return start(self.repo, ".", C, D)
+
+    def test_start_electorate_dedupes_and_accepts_scalar(self):
+        self.electorate_start("[zeynep, mehmet, zeynep]")
+        self.assertIn("electorate: [zeynep, mehmet]\n", read(self.repo, "facilitator.md"))
+        (Path(self.repo) / DIR / "facilitator.md").unlink()
+        self.assertEqual(self.electorate_start("mehmet"), "mehmet")
+        self.assertIn("electorate: [mehmet]\n", read(self.repo, "facilitator.md"))
+
+    def test_start_rejects_empty_electorate(self):
+        with self.assertRaises(ValueError):
+            self.electorate_start("[]")
+
     def test_start_needs_options(self):
         with self.assertRaises(ValueError):
             start(self.repo, ".", "CONFLICT-none", D)

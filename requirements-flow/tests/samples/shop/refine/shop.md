@@ -119,7 +119,7 @@ policy: all
 deadline: 2026-12-15
 decision: vote: CONFLICT-charge-currency
 answer: Charge in EUR
-no_requirement: the currency is a setting of the payment provider, not a requirement
+reqs: [REQ-checkout-charge-currency]
 - ayse: EUR (source: user)
 - mehmet: USD (source: user)
 - zeynep: EUR (source: user)
