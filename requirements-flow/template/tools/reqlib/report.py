@@ -9,12 +9,14 @@ from typing import Dict, List, Optional, Tuple
 from .baseline import baselined, tree_requirements
 from .gitutil import changed_files, current_branch, git, read_tree, ref_exists
 from .model import Issue, ParseError, Requirement, _join, _value, parse_frontmatter, read_text
+from .refine import parse_refine
 from .votes import as_list, read_result, verify_result
 
 _HEADING = re.compile(r"^### (F\d+) · (duplicate|overlap|conflict|dependency)$")
 _VOTE = re.compile(r"^vote: CONFLICT-[a-z0-9]+(-[a-z0-9]+)*$")
 
 
+_REFINE_VOTE = re.compile(r"^vote:\s*(CONFLICT-[a-z0-9]+(?:-[a-z0-9]+)*)$")
 _LIGHT = ("merge", "cancel", "depend", "accepted-difference")
 
 
@@ -109,30 +111,51 @@ def _baseline_ids(repo: Path, req_root: str) -> set:
     return _ids(baselined(repo, req_root)[1])
 
 
+def check_vote(conflict: str, repo: Path, req_root: str, reqs: List[Requirement]) -> Optional[str]:
+    """Error message unless the conflict has a decided result that matches its committed votes."""
+    try:
+        res = read_result(repo, req_root, conflict)
+    except ParseError as e:
+        return str(e)
+    if not res or res.get("status") != "decided":
+        return "%s has no decided result.md; run req.py tally %s --close" % (conflict, conflict)
+    try:
+        msg = verify_result(repo, req_root, conflict, res)
+    except (ValueError, ParseError) as e:
+        msg = str(e)
+    if msg:
+        return "%s result.md does not match the votes: %s" % (conflict, msg)
+    review_by = {r.id: r.review_by for r in reqs}
+    missing = [i for i in as_list(res.get("review_required")) if not review_by.get(i)]
+    if missing:
+        return "%s kept objections; set review_by on %s" % (conflict, ", ".join(missing))
+    return None
+
+
+def _refine_vote_issues(repo: Path, req_root: str, base: str, reqs: List[Requirement]) -> List[Issue]:
+    changed, _ = changed_files(repo, base, _join(req_root, "refine"))
+    out: List[Issue] = []
+    for p in changed:
+        try:
+            refine = parse_refine(p, read_text(Path(repo) / p))
+        except (ParseError, OSError):
+            continue  # plain check reports unreadable refine files
+        for n in refine.nodes:
+            m = _REFINE_VOTE.match(str(n.fields.get("decision", "")).strip())
+            msg = check_vote(m.group(1), repo, req_root, reqs) if m else None
+            if msg:
+                out.append(Issue("error", p, "%s: %s" % (n.nid, msg)))
+    return out
+
+
 def check_decision(f: Finding, path: str, repo: Path, req_root: str,
                    reqs: List[Requirement]) -> Optional[str]:
     """Return an error message, or None if the decision is valid for the path."""
     if not f.decision:
         return "%s: decision is empty" % f.fid
     if _VOTE.match(f.decision):
-        conflict = f.decision[len("vote: "):]
-        try:
-            res = read_result(repo, req_root, conflict)
-        except ParseError as e:
-            return "%s: %s" % (f.fid, e)
-        if not res or res.get("status") != "decided":
-            return "%s: %s has no decided result.md; run req.py tally %s --close" % (f.fid, conflict, conflict)
-        try:
-            msg = verify_result(repo, req_root, conflict, res)
-        except (ValueError, ParseError) as e:
-            msg = str(e)
-        if msg:
-            return "%s: %s result.md does not match the votes: %s" % (f.fid, conflict, msg)
-        review_by = {r.id: r.review_by for r in reqs}
-        missing = [i for i in as_list(res.get("review_required")) if not review_by.get(i)]
-        if missing:
-            return "%s: %s kept objections; set review_by on %s" % (f.fid, conflict, ", ".join(missing))
-        return None
+        msg = check_vote(f.decision[len("vote: "):], repo, req_root, reqs)
+        return "%s: %s" % (f.fid, msg) if msg else None
     if path == "full":
         return "%s: full-path finding needs 'vote: CONFLICT-<slug>'" % f.fid
     if f.decision not in _LIGHT:
@@ -146,6 +169,7 @@ def check_pr(repo: Path, req_root: str, base: str, reqs: List[Requirement]) -> L
         return [Issue("error", "git", "base ref %s not found; fetch full history (fetch-depth: 0)" % base)]
     changed, deleted = _req_files(repo, req_root, base)
     issues = [Issue("error", p, "requirement files are never deleted") for p in deleted]
+    issues += _refine_vote_issues(repo, req_root, base, reqs)
     if not changed:
         return issues
     rel = _join(req_root, "reports", report_name(current_branch(repo)))

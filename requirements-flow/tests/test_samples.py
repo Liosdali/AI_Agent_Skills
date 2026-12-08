@@ -75,6 +75,10 @@ class SampleTest(unittest.TestCase):
         self.assertTrue(approved and all(q.release for q in approved))
         decl = next(q for q in reqs if q.id == "REQ-checkout-card-declined")
         self.assertEqual(decl.depends_on, ["REQ-checkout-card-provider"])
+        team = tree.node("N11")  # a team node whose answers differ is settled by a vote
+        self.assertEqual(team.fields["decision"], "vote: CONFLICT-charge-currency")
+        self.assertEqual(len(list_value(team.fields["audience"])), 3)
+
         leaves = [n for n in tree.nodes if n.fields.get("reqs")]
         self.assertEqual(sorted(i for n in leaves for i in list_value(n.fields["reqs"])),
                          sorted(q.id for q in reqs))

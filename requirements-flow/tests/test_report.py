@@ -136,6 +136,15 @@ class PrTests(unittest.TestCase):
                                                              "round: 1\nwinner: A\nreview_required: []\n---\n"})
         self.assertTrue(any("does not match the votes" in i.message for i in self.pr()), self.pr())
 
+    def test_pr_checks_votes_of_changed_refine_nodes(self):
+        node = ("---\nid: RF-pay\nsource: inbox/x.md#L1\nauthor: ayse\nstatus: open\n---\n## Request\nr\n\n"
+                "## N1 \u00b7 A\nquestion: q?\noptions: [a, b]\naudience: [ayse, mehmet]\npolicy: all\n"
+                "deadline: 2026-12-20\ndecision: vote: CONFLICT-refund\n- ayse: a (source: user)\n"
+                "- mehmet: b (source: user)\n")
+        self.commit({"refine/pay.md": node, "decisions/CONFLICT-refund/result.md":
+                     "---\nconflict: CONFLICT-refund\nstatus: decided\nround: 1\nwinner: A\nreview_required: []\n---\n"})
+        self.assertTrue(any("does not match the votes" in i.message for i in self.pr()), self.pr())
+
     def test_pr_empty_decision(self):
         self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
         self.commit(self.good_report(finding(["REQ-pay-a"], "light", "")))

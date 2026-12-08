@@ -143,6 +143,10 @@ def _options(folder: Path) -> Tuple[List[str], Dict[str, List[str]]]:
     return opts, affects
 
 
+def options_frontmatter(folder: Path) -> dict:
+    return _frontmatter(folder / "options.md", "write the options first (req-decide)")[0]
+
+
 def option_answers(folder: Path) -> Dict[str, str]:
     """The `answer:` line of each option section in options.md (options without one are left out)."""
     _, body = _frontmatter(folder / "options.md", "write the options first (req-decide)")
@@ -175,12 +179,16 @@ def start(repo: Path, req_root: str, conflict: str, today: date) -> str:
     order = [m.handle for m in load_team(repo, req_root)]
     if not order:
         raise ValueError("team.md lists no members")
+    electorate = as_list(options_frontmatter(folder).get("electorate")) or order  # a team node's audience
+    for h in electorate:
+        if h not in order:
+            raise ValueError("options.md electorate: '%s' is not in team.md" % h)
     who = next_facilitator(order, max(past)[2] if past else None, {r.author for r in reqs if r.id in ids})
     _write(folder / "facilitator.md",
            "---\nfacilitator: %s\nelectorate: [%s]\nstarted: %s\nrejected: []\n---\n# Facilitator\n\n"
            "Record objections you reject as `<handle>:<option>` in `rejected:`; they count as grade 2.\n"
            "`rejected_r1:` is written by tally when round 1 closes into round 2; do not edit it.\n"
-           % (who, ", ".join(order), today.isoformat()))
+           % (who, ", ".join(electorate), today.isoformat()))
     return who
 
 

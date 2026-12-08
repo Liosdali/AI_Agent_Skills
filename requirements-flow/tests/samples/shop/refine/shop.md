@@ -36,7 +36,7 @@ recommended: [pay by card]
 answer: pay by card
 source: suggestion
 by: ayse
-children: [N7, N8]
+children: [N7, N8, N11]
 out_of_scope: [pay by bank transfer, checkout without an account]
 
 ## N4 · Technology scope
@@ -109,3 +109,17 @@ answer: PostgreSQL 16
 source: suggestion
 by: ayse
 reqs: [REQ-platform-database]
+
+## N11 · Charge currency
+parent: N3
+question: In which currency does checkout charge the card?
+options: [EUR, USD]
+audience: [ayse, mehmet, zeynep]
+policy: all
+deadline: 2026-12-15
+decision: vote: CONFLICT-charge-currency
+answer: Charge in EUR
+no_requirement: the currency is a setting of the payment provider, not a requirement
+- ayse: EUR (source: user)
+- mehmet: USD (source: user)
+- zeynep: EUR (source: user)

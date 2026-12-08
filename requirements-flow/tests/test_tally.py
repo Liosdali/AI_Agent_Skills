@@ -87,6 +87,29 @@ class TallyTest(unittest.TestCase):
               "---\nfacilitator: zeynep\nelectorate: [ayse, mehmet, zeynep]\nstarted: 2026-11-01\nrejected: []\n---\n")
         self.assertEqual(start(self.repo, ".", C, D), "zeynep")
 
+    def test_start_uses_options_electorate(self):
+        team = "# Team\n\n| handle | name | email |\n|---|---|---|\n" + "".join(
+            "| %s | %s | %s@x.invalid |\n" % (h, h, h) for h in ("ayse", "mehmet", "zeynep", "can", "dilek"))
+        files = dict(base_files())
+        files["team.md"] = team
+        files["reqs/REQ-pay-a.md"] = req_text(id="REQ-pay-a", author="ayse")
+        files["reqs/REQ-pay-b.md"] = req_text(id="REQ-pay-b", author="ayse")
+        files[DIR + "/options.md"] = OPTIONS.replace("options: [A, B]", "options: [A, B]\nelectorate: [can, dilek, zeynep]")
+        repo = make_repo(files)
+        start(repo, ".", C, D)
+        self.assertIn("electorate: [can, dilek, zeynep]\n", read(repo, "facilitator.md"))
+        vote(repo, "can", 1, A=5, B=3)
+        vote(repo, "dilek", 1, A=5, B=3)
+        r = tally(repo, ".", C, False, D3)
+        self.assertEqual((r["quorum_met"], r["electorate"]), (True, ["can", "dilek", "zeynep"]))
+
+    def test_start_rejects_unknown_electorate_handle(self):
+        write(self.repo, DIR + "/options.md",
+              OPTIONS.replace("options: [A, B]", "options: [A, B]\nelectorate: [ayse, bob]"))
+        with self.assertRaises(ValueError) as cm:
+            start(self.repo, ".", C, D)
+        self.assertIn("bob", str(cm.exception))
+
     def test_start_needs_options(self):
         with self.assertRaises(ValueError):
             start(self.repo, ".", "CONFLICT-none", D)
