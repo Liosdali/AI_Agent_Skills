@@ -60,7 +60,7 @@ Look up what you can before you ask. Facts are your job; decisions are the perso
 ### 6. Question rounds
 
 1. Write each question as a node before you ask it: `question:`, `options:`, `recommended:` and `owner:` (the handle of the person you ask).
-2. The frontier is every unanswered node whose parent is answered, plus an unanswered root. Ask the whole frontier in one round. Leave out nodes owned by someone who is not in this session. A new branch starts with its scope question (step 7).
+2. The frontier is every unanswered node whose parent is answered, plus an unanswered root. Ask the whole frontier in one round. Leave out nodes owned by someone who is not in this session, and team nodes (step 6a). A new branch starts with its scope question (step 7).
 3. Number the questions. Give each question its options and one recommendation with a one-line reason. Put the recommended option first. `options:` in the file has no length limit.
 4. In Claude Code, use the multiple-choice question tool (`AskUserQuestion`) when it is available. Always allow a free-text answer. The tool's limits on options and questions apply only to what it shows: split a long option list over several tool questions, and a large round over several calls. The node keeps the full list.
 5. Take questions from the banks that fit the request:
@@ -81,6 +81,16 @@ Look up what you can before you ask. Facts are your job; decisions are the perso
 9. If the person does not know, keep the node open and set `owner:` to the person they name. If they name nobody, ask the user to name an owner. If there is still none, leave `owner:` out and report the node as "no owner" (step 10).
 10. Add the next nodes that the answers open (`children:` on the parent, `parent:` on the child). Continue until the frontier is empty or the user stops.
 11. If another answer makes a written node moot, ask the person. Then either answer the node with their words and `no_requirement: <reason>`, or delete it and its entry in the parent's `children:`. Delete a node only while the tree is open.
+
+### 6a. Team questions
+
+When a question belongs to several people, write a team node instead of `owner:`. Read "Team nodes" in `refine-format.md` first.
+1. Write `audience:` as explicit handles. If the user says "team", read `team.md` now and write every handle. Never write the word `team`.
+2. Write `policy:` (`first`, `quorum-<n>` or `all`) and `deadline:`. Ask the user for both. Do not choose them.
+3. Never answer for anyone, and never write a `- <handle>:` line for someone else. A person who is in this session may answer for themselves: write their line with `source: suggestion` or `source: user`. The others answer in their own session, by editing the file.
+4. When the policy is met: if the answers agree, write `answer:` and resolve the node (`children:`, `reqs:`, `out_of_scope:` or `no_requirement:`). If they differ, write `decision: vote: CONFLICT-<slug>` and hand over to `req-decide`.
+5. Only the user, after the deadline, may close a node early with `closed_with_missing: [<handles>]`. Ask first. It must list exactly the people who did not answer.
+6. An open team node blocks closing the tree. The commit check fails on a team node with a rule error; a node that is only waiting for answers does not block a commit.
 
 ### 7. Scope
 
@@ -118,7 +128,7 @@ Run `sh tools/req.sh check`. Fix your files until it has no errors. Unmarked inb
 ## Do not
 
 - Commit or push without asking the user.
-- Answer a question yourself, choose an option for the user or record an assumption on your own. Ask the owner, or record an assumption only when the user says so.
+- Answer a question yourself, answer for a person in an audience, choose an option for the user or record an assumption on your own. Ask the owner, or record an assumption only when the user says so.
 - Invent an owner or a handle.
 - Write `source: user` for an option you offered.
 - Close a tree (`status: closed`) with an open node.
@@ -134,5 +144,5 @@ Run `sh tools/req.sh check`. Fix your files until it has no errors. Unmarked inb
 
 End every session with this summary, in this order:
 1. Summary: three to five lines on what was asked, what was decided and what is left.
-2. Decisions needed: one line per open node, `RF-<slug>#N<k> · <question> · owner: <handle>`. Write "no owner" when there is none, and say that it blocks commits. Add each unchecked open question in a requirement with its owner.
+2. Decisions needed: one line per open node, `RF-<slug>#N<k> · <question> · owner: <handle>`. Write "no owner" when there is none, and say that it blocks commits. For a team node write `audience: <handles who have not answered> · policy · deadline`. Add each unchecked open question in a requirement with its owner.
 3. Files: the inbox, refine and requirement files written or changed, the inbox lines marked and the check result.

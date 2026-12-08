@@ -18,7 +18,7 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
 4. Collect the changed requirement IDs (`git diff --name-only <base>...HEAD -- <req-root>/reqs`).
 5. Narrow the candidates: requirements on the base in the same area, requirements sharing glossary terms, and `depends_on` neighbours.
 6. Open PRs. If `gh` is available, run `gh pr list --json number,headRefOid`, then `git fetch origin pull/<n>/head` for each and add its changed requirements to the candidates. Record them as `open_prs: [#<n>@<sha>, ...]`. If `gh` is missing or fails, write `open_prs: not checked`.
-7. Dispatch the `req-reviewer` agent with the requirements root, the changed IDs and the candidate IDs. It returns findings only.
+7. Dispatch the `req-reviewer` agent with the requirements root, the changed IDs and the candidate IDs. It returns findings only. If you have no subagent tool, do the review yourself: read `req-reviewer.md` in this skill's folder (or the plugin's `agents/req-reviewer.md`) and follow it, with the same inputs and the same output.
 8. For each finding, run `sh tools/req.sh path <ID...>` with the involved IDs and copy the result (`light` or `full`) into `path:`.
 9. Write `<req-root>/reports/<branch with / replaced by ->.md`. Use exactly this shape; the check rejects any other `###` heading, and `ids:` needs the square brackets and only IDs that exist on this branch or the base:
 

@@ -39,8 +39,25 @@ No other frontmatter key is allowed.
 | `reqs` | Node is a leaf | A list of requirement IDs; each requirement has `refine: RF-<slug>#N<k>` naming this node |
 | `out_of_scope` | Parts cut from this release | A list, in the words of the options that were cut |
 | `no_requirement` | Answered, nothing to build | A one-line reason |
+| `audience` | Several people must answer | A list of `team.md` handles. Never `team` |
+| `policy` | With `audience` | `first`, `quorum-<n>` or `all` |
+| `deadline` | With `audience` | `YYYY-MM-DD` |
+| `closed_with_missing` | Deadline passed, policy not met | The audience members who did not answer |
+| `decision` | Team answers disagree | `vote: CONFLICT-<slug>` |
 
 Delete `owner:` when the node gets its answer.
+
+## Team nodes
+
+Use a team node when a question belongs to several people. Do not write `owner`, `by` or a node-level `source` on it.
+
+- `audience:` lists explicit handles. When the user says "team", read `team.md` now and write every handle. The file keeps that list even if `team.md` changes later. List each handle once.
+- `policy:` `first` resolves on the first answer. `quorum-<n>` needs `n` answers, with `n` from 1 to the audience size. `all` needs every member.
+- `deadline:` is a date. The check does not compare it with today. It is a team rule.
+- Each person adds their own line below the keys: `- <handle>: <answer> (source: suggestion|user)`. Never write a line for someone else. Write the answer in the exact words of the options when the source is `suggestion`.
+- When the policy is met and the answers agree, write `answer:` with that answer. Then resolve the node like any other: `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`.
+- When the answers differ, write `decision: vote: CONFLICT-<slug>` and run the vote (`req-decide`). After the result, `answer:` equals the winner's `answer:` text.
+- After the deadline, with fewer answers than the policy asks, write `closed_with_missing: [<handles>]`. It must list exactly the audience members who did not answer. It works with any policy and needs `deadline:`. If it lists the whole audience, the node has no `answer:` and resolves only with `out_of_scope:` or `no_requirement:`.
 
 ## Values
 
@@ -65,6 +82,7 @@ Each broken rule is an error.
 - `status: closed` needs every node answered.
 - A requirement with status `approved`, `in-progress` or `done` needs its refine file `closed`.
 - `continues:` names an existing node, and `continues_item:` is in that node's `out_of_scope:`.
+- A team node: `audience` handles are in `team.md`, are not `team` and have no duplicates; `policy` and `deadline` are set; every answer line is from an audience member; `answer:` is set only after the policy is met; `closed_with_missing` is exactly the audience minus the answerers.
 
 The check does not judge whether a node is really a leaf or whether a named screen exists. You do that in `req-write`.
 
@@ -239,6 +257,30 @@ question: Which buttons on the order list page change colour in this release?
 options: [Pay now button, all primary buttons]
 recommended: [Pay now button]
 owner: zeynep
+```
+
+Ayse also asks the team whether the order list page needs a button of its own. That question belongs to three people, so the tree has a team node. Two of three answered, which meets `quorum-2`. The answers agree, so `answer:` states it. Zeynep has not answered and nobody waits for her. Nothing is built, so the node ends with `no_requirement:`. The tree, `refine/list-button-colour.md`:
+
+```markdown
+---
+id: RF-list-button-colour
+source: inbox/ayse-2026-12-09.md#L1
+author: ayse
+status: closed
+---
+## Request
+Check with the team whether the order list page needs its own Pay now button.
+
+## N1 · List page button
+question: Does the order list page get its own Pay now button?
+options: [yes, no]
+audience: [ayse, mehmet, zeynep]
+policy: quorum-2
+deadline: 2026-12-12
+- ayse: no (source: suggestion)
+- mehmet: no (source: suggestion)
+answer: no
+no_requirement: Customers pay on the order detail page.
 ```
 
 The inbox markers for these items: `→ RF-order-list-pay-button` while Zeynep's tree has no requirement, and `→ REQ-orders-pay-button-blue` on Ayse's line.

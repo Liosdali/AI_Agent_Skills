@@ -102,6 +102,30 @@ cp "$TEMPLATE/tools/req.py" "$P/tools/req.py"
 install "$P"
 case "$OUT" in *"its REQ_ROOT is not"*) bad "no todo when REQ_ROOT matches" "$OUT" ;; *) ok "no todo when REQ_ROOT matches" ;; esac
 
+echo "=== --agents-skills ==="
+new_repo noskills
+install "$P"
+if [ -e "$P/.agents" ]; then bad "no .agents without the flag"; else ok "no .agents without the flag"; fi
+new_repo skills
+install "$P" --agents-skills
+expect_code 0 "--agents-skills succeeds"
+expect_file .agents/skills/req-write/SKILL.md "req-write skill copied"
+expect_file .agents/skills/req-write/refine-format.md "req-write support file copied"
+expect_file .agents/skills/req-write/questions/product.md "req-write question banks copied"
+expect_file .agents/skills/req-compare/req-reviewer.md "reviewer copied next to req-compare"
+expect_file .agents/skills/req-decide/SKILL.md "req-decide skill copied"
+if [ -e "$P/.agents/skills/install" ]; then bad "install skill is not copied"; else ok "install skill is not copied"; fi
+new_repo keepskill
+mkdir -p "$P/.agents/skills/req-write"
+printf '# mine
+' > "$P/.agents/skills/req-write/SKILL.md"
+install "$P" --agents-skills
+expect_code 0 "--agents-skills with an existing skill succeeds"
+expect_grep "# mine" .agents/skills/req-write/SKILL.md "existing skill unchanged"
+LEFT=${OUT#*Left alone}
+case "$LEFT" in *"  - .agents/skills/req-write/SKILL.md"*) ok "existing skill listed under Left alone" ;; *) bad "existing skill listed under Left alone" "$OUT" ;; esac
+expect_file .agents/skills/req-write/refine-format.md "other files of that skill still copied"
+
 echo "=== options ==="
 new_repo tr
 install "$P" --lang tr

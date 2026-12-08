@@ -39,6 +39,8 @@ prompt or inbox file
 
 Parts the person cuts from scope go to the node's `out_of_scope:` list. `compile` collects them into an `## Out of scope` section of the release file. The check fails on a requirement whose refine file is missing, whose node does not list it, or that is `approved` before its refine file is `closed`. The format is in `skills/req-write/refine-format.md`.
 
+A question for several people is a team node: `audience:` (handles), `policy:` (`first`, `quorum-<n>`, `all`) and `deadline:`. Each person writes their own answer line. Differing answers go to a vote among the audience. `req-check` lists who has not answered and which nodes are past their deadline.
+
 ### Requirement fields
 
 | Field | Meaning |
@@ -112,6 +114,9 @@ If Windows PowerShell does not recognize `sh`:
 | `--req-root <dir>` | Folder for the requirements, relative to the repo root. `.` (default) for a dedicated repo, or for example `requirements` in a code repo. |
 | `--owner <team>` | GitHub user or team for CODEOWNERS. |
 | `--lang tr\|en` | Language of the requirement text and the smell checks. Default `en`. |
+| `--agents-skills` | Also copies the `req-*` skills and the reviewer to `.agents/skills/` in the repo, for teammates who use other agent tools. Existing files are kept. |
+
+Claude Code plugin users should not pass `--agents-skills`. Claude Code's skills documentation lists `.claude/skills/`, `~/.claude/skills/` and plugin `skills/` folders as skill locations and does not list `.agents/skills/`, so Claude Code does not read the copies. The plugin already gives it the skills. (Checked on the docs page code.claude.com/docs/en/skills; its last part was not read, so a mention there is not ruled out.) Skills that dispatch `req-reviewer` do the review inline when the tool has no subagent support.
 
 The script never overwrites an existing file, and it does not commit or push. Its "Remaining steps" output lists what to do by hand. Then fill in `team.md`, commit, and add a branch rule that requires the `requirements` check.
 

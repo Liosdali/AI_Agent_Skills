@@ -11,7 +11,7 @@ import helpers  # noqa: F401  (sets up sys.path)
 from helpers import base_files, make_repo, req_text
 from reqlib.checks import check_requirements
 from reqlib.model import load_glossary, load_requirements, load_smells, load_team, parse_frontmatter
-from reqlib.refine import check_refines, load_refines
+from reqlib.refine import check_refines, load_refines, node_status
 from reqlib.report import parse_report
 from reqlib.votes import _options, parse_vote, validate_vote
 
@@ -73,6 +73,11 @@ class SkillSampleTest(unittest.TestCase):
         tree = next(r for r in refines if r.id == "RF-pay-button-colour")
         self.assertEqual((tree.status, len(tree.nodes)), ("closed", 2))
         self.assertEqual(tree.node("N2").fields["answer"], "#1A73E8")
+        team_tree = next(r for r in refines if r.id == "RF-list-button-colour")
+        n1 = team_tree.node("N1")
+        self.assertEqual(n1.fields["audience"], ["ayse", "mehmet", "zeynep"])
+        self.assertEqual((n1.fields["policy"], len(n1.answers)), ("quorum-2", 2))
+        self.assertEqual(node_status(n1), "agreed")
         new = next(q for q in reqs if q.supersedes)
         self.assertEqual(new.refine, "RF-pay-button-colour#N2")
         self.assertEqual(next(q for q in reqs if q.id == new.supersedes).status, "superseded")

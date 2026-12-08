@@ -19,11 +19,12 @@ The kit files are in this folder: `${CLAUDE_PLUGIN_ROOT}`
    - `--req-root`: The folder that holds the requirements. `.` for a dedicated requirements repo (default), or a folder such as `requirements` inside a code repo.
    - `--owner`: GitHub user or team for CODEOWNERS, for example `@org/requirements`. If you are not sure, ask the user. Do not guess.
    - `--lang`: `tr` or `en`, the language of the requirement text. If you are not sure, ask the user.
+   - `--agents-skills`: also copies the `req-*` skills to `.agents/skills/` for teammates who use other agent tools. Add it only when the user wants that. Claude Code plugin users do not need it.
 4. Show the values you chose and the command you will run. Wait for the user's approval.
 5. After approval, install the kit:
 
    ```sh
-   sh "${CLAUDE_PLUGIN_ROOT}/install.sh" "<repo root>" --req-root <dir> --owner <team> --lang <tr|en>
+   sh "${CLAUDE_PLUGIN_ROOT}/install.sh" "<repo root>" --req-root <dir> --owner <team> --lang <tr|en> [--agents-skills]
    ```
 
    If Windows PowerShell does not recognize `sh`, use the PowerShell command in `README.md`.

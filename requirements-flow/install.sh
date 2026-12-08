@@ -18,6 +18,8 @@ Options:
   --req-root <dir>          Folder for the requirements, relative to the repo root (default: .)
   --owner <team>            GitHub user or team for CODEOWNERS. Example: @org/requirements
   --lang tr|en              Language for the smell checks (default: en)
+  --agents-skills           Also copy the req-* skills to .agents/skills/ for other agent tools
+                            (Claude Code plugin users do not need this)
   -h, --help                Shows this help
 USAGE
 }
@@ -31,10 +33,12 @@ TARGET=""
 REQ_ROOT="."
 OWNER=""
 LANG_CODE="en"
+AGENTS_SKILLS=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
+    --agents-skills) AGENTS_SKILLS=1; shift ;;
     --req-root|--owner|--lang)
       [ $# -ge 2 ] || fail "$1 needs a value."
       case "$1" in
@@ -96,14 +100,14 @@ add_todo() {
 }
 
 # Copies template file $1 to $2 (default: same path) and returns 0 if it does not exist.
-# Otherwise leaves it alone and returns 1.
+# $3 overrides the source path. Otherwise leaves it alone and returns 1.
 copy_new() {
   dest=${2:-$1}
   if [ -e "$ROOT/$dest" ]; then
     KEPT="$KEPT  - $dest$NL"
     return 1
   fi
-  mkdir -p "$ROOT/$(dirname "$dest")" && cp "$TEMPLATE/$1" "$ROOT/$dest" || fail "Could not copy: $dest"
+  mkdir -p "$ROOT/$(dirname "$dest")" && cp "${3:-$TEMPLATE/$1}" "$ROOT/$dest" || fail "Could not copy: $dest"
   ADDED="$ADDED  - $dest$NL"
   return 0
 }
@@ -164,6 +168,16 @@ for file in $(cd "$TEMPLATE" && find . -type f -not -path '*/__pycache__/*' | se
         add_todo "Add .githooks/pre-commit as executable: git add --chmod=+x .githooks/pre-commit" ;;
   esac
 done
+
+if [ "$AGENTS_SKILLS" -eq 1 ]; then
+  for name in req-write req-check req-compare req-decide req-compile req-implement req-verify; do
+    [ -d "$KIT_DIR/skills/$name" ] || continue
+    for src in $(cd "$KIT_DIR/skills/$name" && find . -type f | sed 's|^\./||' | sort); do
+      copy_new "$src" ".agents/skills/$name/$src" "$KIT_DIR/skills/$name/$src" || :
+    done
+  done
+  copy_new req-reviewer.md .agents/skills/req-compare/req-reviewer.md "$KIT_DIR/agents/req-reviewer.md" || :
+fi
 
 if ! grep -q 'tools/req.sh' "$ROOT/AGENTS.md"; then
   add_todo "Add the rules from this file to the existing AGENTS.md: $TEMPLATE/AGENTS.md"
