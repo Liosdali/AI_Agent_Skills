@@ -23,6 +23,7 @@ from reqlib.refine import check_refines, load_refines  # noqa: E402
 from reqlib.report import _baseline_ids, check_pr, finding_path, hashes, set_hash  # noqa: E402
 from reqlib.model import (Issue, ParseError, _join, load_config, load_glossary,  # noqa: E402
                           load_requirements, load_smells, load_team)
+from reqlib.trace import code_files, excluded, find_markers, parse_release, trace_lines  # noqa: E402
 from reqlib.votes import start, tally  # noqa: E402
 
 
@@ -140,6 +141,27 @@ def cmd_compile(args) -> int:
     return 0
 
 
+def cmd_trace(args) -> int:
+    if not RELEASE_RE.match(args.release):
+        print("error: %s: release name may hold only letters, digits, '.', '_' and '-' "
+              "and must start with a letter or digit" % args.release)
+        return 1
+    rel = REPO / _join(REQ_ROOT, "releases", args.release + ".md")
+    if not rel.is_file():
+        print("error: %s not found; run compile first" % rel.relative_to(REPO).as_posix())
+        return 1
+    reqs = parse_release(rel.read_text(encoding="utf-8"))
+    if args.id and args.id not in [r.id for r in reqs]:
+        print("error: %s is not in release %s" % (args.id, args.release))
+        return 1
+    code_dir = Path(args.code).resolve() if args.code else REPO
+    same = code_dir == REPO
+    files = [f for f in code_files(code_dir) if not excluded(f, REQ_ROOT, same)]
+    lines, ok = trace_lines(reqs, find_markers(code_dir, files), args.id)
+    print("\n".join(lines))
+    return 0 if ok else 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     for s in (sys.stdout, sys.stderr):
         s.reconfigure(encoding="utf-8", errors="replace")
@@ -167,6 +189,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     co.add_argument("--release", required=True)
     co.add_argument("--stdout", action="store_true")
     co.set_defaults(fn=cmd_compile)
+    tr = sub.add_parser("trace", help="find test markers for each acceptance criterion of a release")
+    tr.add_argument("--release", required=True)
+    tr.add_argument("--code", help="code directory (default: this repo)")
+    tr.add_argument("--id", help="only this requirement")
+    tr.set_defaults(fn=cmd_trace)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)

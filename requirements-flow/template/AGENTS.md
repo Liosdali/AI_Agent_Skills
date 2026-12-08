@@ -15,6 +15,7 @@ Requirements root: `.`
   - `sh tools/req.sh path <ID...>`
   - `sh tools/req.sh tally <CONFLICT> --start|--status|--close`
   - `sh tools/req.sh compile --release <X>`
+  - `sh tools/req.sh trace --release <X> [--code <dir>] [--id <REQ-id>]`
 - `compare-hash`, `check --base` and `compile` refuse to run while `<req-root>/reqs` has uncommitted changes. Commit requirement changes first.
 - Language and vague-word lists: `<req-root>/req.config`, `<req-root>/smells-en.txt`, `<req-root>/smells-tr.txt`. Team and facilitator order: `<req-root>/team.md`. Terms: `<req-root>/glossary.md`.
 

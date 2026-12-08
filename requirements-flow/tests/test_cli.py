@@ -79,6 +79,36 @@ class CliTest(unittest.TestCase):
             self.assertIn("error:", out)
         self.assertFalse((repo / "x.md").exists())
 
+    def _release_repo(self, marker_ac2=True):
+        rel = ("### REQ-pay-refund-limit · T\n\n#### Acceptance criteria\n\n"
+               "- [AC1] Given a, when b, then c (test: unit)\n"
+               "- [AC2] Given a, when b, then c (test: unit)\n\n## Out of scope\n")
+        repo = _repo()
+        write(repo, "releases/X.md", rel)
+        write(repo, "tests/t.py", "# REQ-pay-refund-limit#AC1\n"
+              + ("# REQ-pay-refund-limit#AC2\n" if marker_ac2 else ""))
+        git(repo, "add", "-A")
+        git(repo, "commit", "-m", "x")
+        return repo
+
+    def test_trace_exit_codes(self):
+        code, out, _ = run_req(self._release_repo(), "trace", "--release", "X")
+        self.assertEqual(code, 0, out)
+        self.assertIn("REQ-pay-refund-limit#AC1: tests/t.py", out)
+        code, out, _ = run_req(self._release_repo(False), "trace", "--release", "X")
+        self.assertEqual(code, 1)
+        self.assertTrue(any(l.endswith("#AC2: missing") for l in out.splitlines()), out)
+        code, out, _ = run_req(self._release_repo(), "trace", "--release", "X", "--id", "REQ-nope")
+        self.assertEqual(code, 1)
+        self.assertIn("error:", out)
+
+    def test_trace_needs_compiled_release(self):
+        code, out, _ = run_req(_repo(), "trace", "--release", "X")
+        self.assertEqual(code, 1)
+        self.assertIn("not found; run compile first", out)
+        code, _, _ = run_req(_repo(), "trace", "--release", "../x")
+        self.assertEqual(code, 1)
+
     def test_git_errors_are_reported(self):
         code, out, _ = run_req(_repo(), "compare-hash", "--base", "nope")
         self.assertEqual(code, 1)
