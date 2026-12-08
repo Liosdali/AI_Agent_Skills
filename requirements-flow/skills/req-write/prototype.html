@@ -32,14 +32,16 @@
   <button type="button" data-key="loading">AC3 · payment in progress</button>
 </div>
 
-<!-- REPLACE: the screen being shown; render() fills it -->
+<!-- REPLACE: the screen being shown. Controls inside it are inert in a wireframe; scenario buttons are the only interaction. -->
 <div class="screen" id="screen"></div>
+<!-- Persistent live region: render() fills it so screen readers announce progress and success. -->
+<div class="msg" role="status" aria-live="polite" id="live"></div>
 
 <script>
 // Each scenario sets a fixed state. No randomness, no network.
 // REPLACE: the fields and values that describe your screen.
 var SCENARIOS = {
-  success:  { busy: false, error: "",                              done: true,  note: "Typed by the user: <b>Ada & Co</b>" },
+  success:  { busy: false, error: "",                              done: true,  note: "Typed by the user: Ada & Co" },
   declined: { busy: false, error: "Your card was declined.",       done: false, note: "" },
   loading:  { busy: true,  error: "",                              done: false, note: "" }
 };
@@ -57,9 +59,9 @@ function render() {
   var h = '<button type="button"' + (state.busy ? ' disabled aria-busy="true"' : '') + '>' +
     (state.busy ? '<span class="spinner" aria-hidden="true"></span> Paying...' : 'Pay $20.00') + '</button>';
   if (state.error) h += '<div class="msg" role="alert">' + esc(state.error) + '</div>';
-  if (state.done) h += '<div class="msg" role="status">Payment received.</div>';
   if (state.note) h += '<p>' + esc(state.note) + '</p>';
   document.getElementById("screen").innerHTML = h;
+  document.getElementById("live").textContent = state.busy ? "Paying..." : state.done ? "Payment received." : "";
 }
 
 // A scenario button resets the whole state, then draws it.

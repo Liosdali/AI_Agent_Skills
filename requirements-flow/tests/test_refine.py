@@ -226,6 +226,21 @@ class RefineChecks(unittest.TestCase):
         m = run("refine/pay/N1.html")
         self.assertTrue(has(m, "prototype file refine/pay/N1.html does not exist"), m)
         self.assertEqual(run("refine/pay/N1.html", {"refine/pay/N1.html": "<html></html>"}), [])
+        for bad in ("refine/x/../../secret.html", "refine\\pay\\N1.html"):
+            m = run(bad, {"secret.html": "x"})
+            self.assertTrue(has(m, "prototype must be"), m)
+        f = {"sub/" + k: v for k, v in base_files().items()}
+        f["sub/reqs/pay/REQ-pay-refund-limit.md"] = req_text()
+        f["sub/refine/pay.md"] = base.replace("by: ayse", "by: ayse\nprototype: refine/pay/N1.html")
+
+        def run_sub(extra):
+            repo = make_repo({**f, **extra})
+            reqs, _ = load_requirements(repo, "sub")
+            refines, _ = load_refines(repo, "sub")
+            return [i.message for i in check_refines(refines, reqs, load_team(repo, "sub"), repo, "sub")]
+
+        self.assertTrue(has(run_sub({}), "does not exist"))
+        self.assertEqual(run_sub({"sub/refine/pay/N1.html": "<html></html>"}), [])
 
 
 def team_node(audience="[ayse, mehmet]", policy="first", deadline="2026-12-20", answer=None, answers=(),

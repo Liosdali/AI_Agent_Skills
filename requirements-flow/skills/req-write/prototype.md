@@ -16,7 +16,8 @@ A throwaway, clickable wireframe of one screen. It lets the user see each behavi
 4. Include the failure scenarios (declined, invalid input, no network, empty), not only the happy path.
 5. Keep outcomes fixed. A scenario button resets the state and shows one outcome. Do not use randomness, timers that change the result, or network calls.
 6. Use the real UI text in quotes from the answers. Put any user-typed text through `esc()`.
-7. Open the file in a browser and click every scenario button.
+7. If a scenario shows a dialog, Escape closes it and focus returns to the control that opened it.
+8. Open the file in a browser and click every scenario button.
 
 ## Approval
 
