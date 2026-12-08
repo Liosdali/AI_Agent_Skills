@@ -372,6 +372,16 @@ class TeamNodes(unittest.TestCase):
         m = team_issues(team_node(answers=two, answer="a"))
         self.assertTrue(has(m, "agreed answer 'a, b'"), m)
 
+    def test_comma_option_settles_a_team_node(self):
+        opts = '["Pay, then ship", "Ship first"]'
+        for line, ans in (('["Pay, then ship"]', '["Pay, then ship"]'), ('"Pay, then ship"', '"Pay, then ship"')):
+            two = [("ayse", line, "user"), ("mehmet", line, "user")]
+            self.assertEqual(team_issues(team_node(options=opts, answers=two, answer=ans)), [], line)
+        both = [("ayse", '["Pay, then ship"]', "suggestion"), ("mehmet", '["Pay, then ship"]', "suggestion")]
+        self.assertEqual(team_issues(team_node(options=opts, answers=both, answer='["Pay, then ship"]')), [])
+        m = team_issues(team_node(options=opts, answers=both, answer='["Ship first"]'))
+        self.assertTrue(has(m, "must equal the agreed answer"), m)
+
     def test_disagreement_needs_vote(self):
         diff = [("ayse", "a", "user"), ("mehmet", "b", "user")]
         self.assertEqual(team_issues(team_node(answers=diff, policy="all")), [])

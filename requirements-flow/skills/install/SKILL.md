@@ -19,7 +19,7 @@ The kit files are in this folder: `${CLAUDE_PLUGIN_ROOT}`
    - `--req-root`: The folder that holds the requirements. `.` for a dedicated requirements repo (default), or a folder such as `requirements` inside a code repo.
    - `--owner`: GitHub user or team for CODEOWNERS, for example `@org/requirements`. If you are not sure, ask the user. Do not guess.
    - `--lang`: `tr` or `en`, the language of the requirement text. If you are not sure, ask the user.
-   - `--agents-skills`: also copies the `req-*` skills to `.agents/skills/` for teammates who use other agent tools. Add it only when the user wants that. Claude Code plugin users do not need it.
+   - `--agents-skills`: also copies the `req-*` skills to `.agents/skills/` for teammates who use other agent tools. Add it when teammates use other agent tools. Claude Code does not read that folder, so it costs nothing there. The copies go stale after a kit update; to refresh, delete `.agents/skills/req-*` and install again.
 4. Show the values you chose and the command you will run. Wait for the user's approval.
 5. After approval, install the kit:
 

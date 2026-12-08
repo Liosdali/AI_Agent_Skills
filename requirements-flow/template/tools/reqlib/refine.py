@@ -31,6 +31,17 @@ class Answer:
     text: str
     source: str
 
+    @property
+    def items(self) -> List[str]:
+        """The chosen values, read like a node's answer: quotes stripped, a [list] kept as items."""
+        v = _value(self.text)
+        return [x.strip() for x in v] if isinstance(v, list) else split_list(v)
+
+    @property
+    def norm(self) -> str:
+        v = _value(self.text)
+        return (", ".join(v) if isinstance(v, list) else v).strip()
+
 
 @dataclass
 class Node:
@@ -182,7 +193,7 @@ def node_status(node: Node) -> str:
         return "unanswered"
     if not _policy_met(node, audience, _text(node.fields.get("policy"))):
         return "waiting"
-    return "agreed" if len({a.text.strip() for a in node.answers if a.handle in got}) == 1 else "disagreed"
+    return "agreed" if len({a.norm for a in node.answers if a.handle in got}) == 1 else "disagreed"
 
 
 def _valid_date(v: str) -> bool:
@@ -232,7 +243,7 @@ def _check_team_node(n: Node, handles: set, repo: Path, req_root: str, nerr) -> 
             nerr("more than one answer from %s" % a.handle)
         seen.add(a.handle)
         if a.source == "suggestion":
-            for v in split_list(a.text):
+            for v in a.items:
                 if v.strip() not in options:
                     nerr("source is suggestion but answer '%s' from %s is not in options" % (v, a.handle))
     got = _got(n, audience)
@@ -258,7 +269,7 @@ def _check_team_node(n: Node, handles: set, repo: Path, req_root: str, nerr) -> 
     if not policy or not _policy_met(n, audience, policy):
         nerr("answer is set but the policy is not met (node is %s)" % node_status(n))
         return True, False
-    texts = sorted({a.text.strip() for a in n.answers if a.handle in got})
+    texts = sorted({a.norm for a in n.answers if a.handle in got})
     if len(texts) == 1:
         if answer.strip() != texts[0]:
             nerr("answer '%s' must equal the agreed answer '%s'" % (answer, texts[0]))

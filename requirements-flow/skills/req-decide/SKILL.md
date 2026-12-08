@@ -12,7 +12,7 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
 
 ## Steps
 
-1. Read the report in `<req-root>/reports/` and find the findings without a `decision:`. Each finding has a `path:`; if in doubt, run `sh tools/req.sh path <ID...>` again.
+1. Read the report in `<req-root>/reports/` and find the findings without a `decision:`. A conflict in a refine team node has no report finding: it starts from the node (step 3), and `decision: vote: CONFLICT-<slug>` goes on that node in the refine file. Each finding has a `path:`; if in doubt, run `sh tools/req.sh path <ID...>` again.
 2. Light findings: explain the four choices to the PR author (`merge`, `cancel`, `depend`, `accepted-difference`) with the consequence of each. Write the choice the author names into `decision:`. Do not choose for them. Any teammate can move a light finding to the full path: write its `options.md` (step 3), then set `decision: vote: CONFLICT-<slug>`.
 3. Full findings: write `<req-root>/decisions/CONFLICT-<slug>/options.md` with options A, B, ... Each option lists facts only (affected requirements, quality issues). No scores, no recommendation. Use exactly this shape; `tally --start` reads the frontmatter and each section's `affects:` line, and the brackets are required:
 
@@ -31,8 +31,23 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
    ```
    For a conflict in a team node (answers that differ), use the node's audience as the electorate. Add `electorate: [<audience>]` to the frontmatter, give each option `affects: []` and write one option per distinct answer. Put the answer's exact text in `answer: <text>` under the option heading. Quote a text that holds `#` or `,`. Do not list an answer twice.
 
-   Example: frontmatter `electorate: [ayse, mehmet, zeynep]` next to `conflict:` and `options:`, and a section `## A` with the lines `affects: []` and `answer: card`.
-4. Run `sh tools/req.sh tally CONFLICT-<slug> --start`. It assigns the facilitator and writes `facilitator.md`; the electorate is `team.md` at this moment, or the `electorate:` list when `options.md` has one (the facilitator comes from that list). Once `options.md` exists, set the finding's decision to `decision: vote: CONFLICT-<slug>`.
+   Example for a team node:
+
+   ```markdown
+   ---
+   conflict: CONFLICT-pay-methods
+   options: [A, B]
+   electorate: [ayse, mehmet, zeynep]
+   ---
+   ## A
+   affects: []
+   answer: card
+
+   ## B
+   affects: []
+   answer: "bank transfer, cash"
+   ```
+4. Run `sh tools/req.sh tally CONFLICT-<slug> --start`. It assigns the facilitator and writes `facilitator.md`; the electorate is `team.md` at this moment, or the `electorate:` list when `options.md` has one (the facilitator comes from that list). Once `options.md` exists, set `decision: vote: CONFLICT-<slug>` on the finding, or on the refine node for a team-node conflict.
 5. Explain the vote file. Each voter writes only their own `<req-root>/decisions/CONFLICT-<slug>/r1/<handle>.md` and commits it to the PR's own branch with their `team.md` email:
 
    ```markdown

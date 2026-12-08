@@ -13,7 +13,7 @@ from reqlib.checks import check_requirements
 from reqlib.model import load_glossary, load_requirements, load_smells, load_team, parse_frontmatter
 from reqlib.refine import check_refines, load_refines, node_status
 from reqlib.report import parse_report
-from reqlib.votes import _options, parse_vote, validate_vote
+from reqlib.votes import _options, option_answers, options_frontmatter, parse_vote, validate_vote
 
 SKILLS = Path(__file__).resolve().parent.parent / "skills"
 FILL = {"ID": "REQ-pay-a", "slug": "refund", "handle": "ayse"}
@@ -45,13 +45,26 @@ class SkillSampleTest(unittest.TestCase):
         self.assertEqual(rep.base_ref, "origin/main")
 
     def test_req_decide_options_and_vote_parse(self):
-        options, vote = samples("req-decide")
+        blocks = samples("req-decide")
+        team = next(b for b in blocks if "electorate:" in b)
+        options = next(b for b in blocks if "conflict:" in b and b is not team)
+        vote = next(b for b in blocks if "voter:" in b)
+        self.assertEqual(len(blocks), 3)
         folder = Path(tempfile.mkdtemp(prefix="reqflow-skill-"))
         (folder / "options.md").write_text(fill(options), encoding="utf-8")
         self.assertEqual(_options(folder), (["A", "B"], {"A": ["REQ-x"], "B": ["REQ-y"]}))
         v = parse_vote(fill(vote))
         self.assertEqual(validate_vote(v, "ayse", 1, ["A", "B"], ["ayse"]), [])
         self.assertEqual({o: g.value for o, g in v.grades.items()}, {"A": 4, "B": 1})
+
+    def test_req_decide_team_options_parse(self):
+        team = next(b for b in samples("req-decide") if "electorate:" in b)
+        self.assertEqual(fill(team), team)  # a concrete file
+        folder = Path(tempfile.mkdtemp(prefix="reqflow-skill-"))
+        (folder / "options.md").write_text(team, encoding="utf-8")
+        self.assertEqual(_options(folder), (["A", "B"], {"A": [], "B": []}))
+        self.assertEqual(option_answers(folder), {"A": "card", "B": "bank transfer, cash"})
+        self.assertEqual(options_frontmatter(folder)["electorate"], ["ayse", "mehmet", "zeynep"])
 
     def test_req_write_refine_sample_is_valid(self):
         blocks = samples("req-write", "refine-format.md")
@@ -73,7 +86,7 @@ class SkillSampleTest(unittest.TestCase):
         tree = next(r for r in refines if r.id == "RF-pay-button-colour")
         self.assertEqual((tree.status, len(tree.nodes)), ("closed", 2))
         self.assertEqual(tree.node("N2").fields["answer"], "#1A73E8")
-        team_tree = next(r for r in refines if r.id == "RF-list-button-colour")
+        team_tree = next(r for r in refines if r.id == "RF-button-label")
         n1 = team_tree.node("N1")
         self.assertEqual(n1.fields["audience"], ["ayse", "mehmet", "zeynep"])
         self.assertEqual((n1.fields["policy"], len(n1.answers)), ("quorum-2", 2))

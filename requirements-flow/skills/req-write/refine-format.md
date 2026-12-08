@@ -21,7 +21,7 @@ No other frontmatter key is allowed.
 
 1. `## Request` comes first. Under it, the inbox item text, copied unchanged. It must not be empty.
 2. Then one section per node. The heading is `## N<k> · <title>`: `N`, a number, a space, the middle dot `·`, a space, a short title. Copy the `·` from this file. Node numbers are unique in the file; gaps are allowed.
-3. Every non-empty line in a node is `key: value`. Do not write prose or `- ` lines in a node.
+3. Every non-empty line in a node is `key: value`. Do not write prose in a node. The only `- ` lines are the answer lines of a team node (see Team nodes).
 
 ## Node keys
 
@@ -30,10 +30,10 @@ No other frontmatter key is allowed.
 | `question` | Always | One question, ending with `?` |
 | `options` | When you offer choices | A list of the offered answers, of any length |
 | `recommended` | With `options` | A list; every item must also be in `options` |
-| `owner` | Node not answered | The `team.md` handle of the person who must answer |
+| `owner` | Node without `audience:`, not answered | The `team.md` handle of the person who must answer |
 | `answer` | Node answered | The answer |
-| `source` | Node answered | `suggestion` when the person chose offered options; `user` when they answered in their own words |
-| `by` | Node answered | The `team.md` handle of the person who answered |
+| `source` | Node without `audience:`, answered | `suggestion` when the person chose offered options; `user` when they answered in their own words |
+| `by` | Node without `audience:`, answered | The `team.md` handle of the person who answered |
 | `parent` | Every node except the root | The node this one came from |
 | `children` | Answer opens new questions | A list of node IDs; each child has `parent:` set to this node |
 | `reqs` | Node is a leaf | A list of requirement IDs; each requirement has `refine: RF-<slug>#N<k>` naming this node |
@@ -52,12 +52,12 @@ Delete `owner:` when the node gets its answer.
 Use a team node when a question belongs to several people. Do not write `owner`, `by` or a node-level `source` on it.
 
 - `audience:` lists explicit handles. When the user says "team", read `team.md` now and write every handle. The file keeps that list even if `team.md` changes later. List each handle once.
-- `policy:` `first` resolves on the first answer. `quorum-<n>` needs `n` answers, with `n` from 1 to the audience size. `all` needs every member.
+- `policy:` `first` resolves on the first answer. If a second, different answer arrives before the node is resolved, the answers differ and the node needs a vote. `quorum-<n>` needs `n` answers, with `n` from 1 to the audience size. `all` needs every member.
 - `deadline:` is a date. The check does not compare it with today. It is a team rule.
 - Each person adds their own line below the keys: `- <handle>: <answer> (source: suggestion|user)`. Never write a line for someone else. Write the answer in the exact words of the options when the source is `suggestion`.
 - When the policy is met and the answers agree, write `answer:` with that answer. Then resolve the node like any other: `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`.
 - When the answers differ, write `decision: vote: CONFLICT-<slug>` and run the vote (`req-decide`). After the result, `answer:` equals the winner's `answer:` text.
-- After the deadline, with fewer answers than the policy asks, write `closed_with_missing: [<handles>]`. It must list exactly the audience members who did not answer. It works with any policy and needs `deadline:`. If it lists the whole audience, the node has no `answer:` and resolves only with `out_of_scope:` or `no_requirement:`.
+- After the deadline, with fewer answers than the policy asks, the tree author writes `closed_with_missing: [<handles>]`. It must list exactly the audience members who did not answer. It works with any policy and needs `deadline:`. If it lists the whole audience, the node has no `answer:` and resolves only with `out_of_scope:` or `no_requirement:`.
 
 ## Values
 
@@ -74,12 +74,12 @@ Each broken rule is an error.
 - `id` equals `RF-<file name>`; only the frontmatter keys above; `status` is `open` or `closed`; `author` is in `team.md`; `source` is set; `## Request` is present and not empty.
 - Node headings match `## N<k> · <title>`; no duplicate node; only the node keys above.
 - Every node has `question:`.
-- A node without an answer has `owner:` with a `team.md` handle.
-- A node with an answer has `source:` (`suggestion` or `user`), `by:` (a `team.md` handle) and at least one of `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`.
+- A node without `audience:` and without an answer has `owner:` with a `team.md` handle.
+- A node without `audience:` and with an answer has `source:` (`suggestion` or `user`), `by:` (a `team.md` handle) and at least one of `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`. A team node is checked by the team rule below; it takes no `owner`, `by` or node-level `source`.
 - `recommended:` items are in `options:`. With `source: suggestion`, the answer parts are in `options:`.
 - `parent:` names an existing node, and the parent chain has no cycle. Each entry in `children:` exists and has `parent:` set to this node.
 - Each ID in `reqs:` exists, and that requirement's `refine:` names this file and node. Each requirement's `refine:` names an existing file and node that lists it in `reqs:`.
-- `status: closed` needs every node answered.
+- `status: closed` needs every node answered. A team node whose whole audience is in `closed_with_missing` counts as settled; it needs `out_of_scope:` or `no_requirement:`.
 - A requirement with status `approved`, `in-progress` or `done` needs its refine file `closed`.
 - `continues:` names an existing node, and `continues_item:` is in that node's `out_of_scope:`.
 - A team node: `audience` handles are in `team.md`, are not `team` and have no duplicates; `policy` and `deadline` are set; every answer line is from an audience member; `answer:` is set only after the policy is met; `closed_with_missing` is exactly the audience minus the answerers.
@@ -259,20 +259,20 @@ recommended: [Pay now button]
 owner: zeynep
 ```
 
-Ayse also asks the team whether the order list page needs a button of its own. That question belongs to three people, so the tree has a team node. Two of three answered, which meets `quorum-2`. The answers agree, so `answer:` states it. Zeynep has not answered and nobody waits for her. Nothing is built, so the node ends with `no_requirement:`. The tree, `refine/list-button-colour.md`:
+Ayse also asks the team whether the Pay now button label should show the order total. That question belongs to three people, so the tree has a team node. Two of three answered, which meets `quorum-2`. The answers agree, so `answer:` states it. Zeynep has not answered and nobody waits for her. Nothing is built, so the node ends with `no_requirement:`. The tree, `refine/button-label.md`:
 
 ```markdown
 ---
-id: RF-list-button-colour
+id: RF-button-label
 source: inbox/ayse-2026-12-09.md#L1
 author: ayse
 status: closed
 ---
 ## Request
-Check with the team whether the order list page needs its own Pay now button.
+Ask the team whether the Pay now button label should show the order total.
 
-## N1 · List page button
-question: Does the order list page get its own Pay now button?
+## N1 · Button label
+question: Does the Pay now button label show the order total?
 options: [yes, no]
 audience: [ayse, mehmet, zeynep]
 policy: quorum-2
@@ -280,7 +280,7 @@ deadline: 2026-12-12
 - ayse: no (source: suggestion)
 - mehmet: no (source: suggestion)
 answer: no
-no_requirement: Customers pay on the order detail page.
+no_requirement: The label stays Pay now; the total is already shown above the button.
 ```
 
-The inbox markers for these items: `→ RF-order-list-pay-button` while Zeynep's tree has no requirement, and `→ REQ-orders-pay-button-blue` on Ayse's line.
+The inbox markers for these items: `→ RF-order-list-pay-button` on Zeynep's line while her tree has no requirement, `→ REQ-orders-pay-button-blue` on Ayse's first line (`inbox/ayse-2026-12-08.md`, line 1), and `→ RF-button-label` on Ayse's line in `inbox/ayse-2026-12-09.md`, because that tree builds nothing.

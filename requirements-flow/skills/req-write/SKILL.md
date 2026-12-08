@@ -89,7 +89,7 @@ When a question belongs to several people, write a team node instead of `owner:`
 2. Write `policy:` (`first`, `quorum-<n>` or `all`) and `deadline:`. Ask the user for both. Do not choose them.
 3. Never answer for anyone, and never write a `- <handle>:` line for someone else. A person who is in this session may answer for themselves: write their line with `source: suggestion` or `source: user`. The others answer in their own session, by editing the file.
 4. When the policy is met: if the answers agree, write `answer:` and resolve the node (`children:`, `reqs:`, `out_of_scope:` or `no_requirement:`). If they differ, write `decision: vote: CONFLICT-<slug>` and hand over to `req-decide`.
-5. Only the user, after the deadline, may close a node early with `closed_with_missing: [<handles>]`. Ask first. It must list exactly the people who did not answer.
+5. After the deadline, the tree author may close a node with fewer answers than the policy asks by writing `closed_with_missing: [<handles>]`. Ask the author first. It must list exactly the people who did not answer.
 6. An open team node blocks closing the tree. The commit check fails on a team node with a rule error; a node that is only waiting for answers does not block a commit.
 
 ### 7. Scope

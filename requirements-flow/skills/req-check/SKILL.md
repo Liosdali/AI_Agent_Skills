@@ -22,10 +22,10 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
    - Leaf: is it a leaf? Could two developers implement it very differently? If yes, it needs more questions or a split.
 3. Look for duplicates and contradictions within the same author's set. Cross-person comparison is `req-compare`, not this skill.
 4. List the unchecked open questions and the open refine nodes (in `<req-root>/refine/`), grouped by owner. Show a node as `RF-<slug>#N<k> · <question>`. A node without an owner goes under "no owner".
-   - A team node (it has `audience:`) is listed under each audience member who has not answered. Show its policy and deadline, for example `RF-pay#N3 · Which payment methods? · quorum-2 · deadline 2026-12-12`.
+   - A team node (it has `audience:`) is listed under each audience member who has not answered, but only while the policy is not met. Do not list a member who is in `closed_with_missing`. Show its policy and deadline, for example `RF-pay#N3 · Which payment methods? · quorum-2 · deadline 2026-12-12`.
    - List a team node as "past deadline" when its `deadline:` is earlier than today and the policy is not met. Name who is missing. The script does not compare dates; you do. Suggest `closed_with_missing:` only to the tree author, and do not write it.
-   - A node closed with the whole audience missing may report `node_status` "unanswered". It is settled: list it as settled, not open.
-   - A node with differing answers and no `decision: vote:` needs a vote. List it for `req-decide`.
+   - A node whose `closed_with_missing:` lists the whole audience has no answers and no `answer:`. It is settled once it has `out_of_scope:` or `no_requirement:`. List it as settled, not open.
+   - Once the policy is met, a node whose answers differ and that has no `decision: vote:` needs a vote. List it for `req-decide`.
 5. Ask the user before changing any requirement text. Fix `check` errors only after the user agrees.
 
 ## Do not

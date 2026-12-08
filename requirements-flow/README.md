@@ -116,7 +116,7 @@ If Windows PowerShell does not recognize `sh`:
 | `--lang tr\|en` | Language of the requirement text and the smell checks. Default `en`. |
 | `--agents-skills` | Also copies the `req-*` skills and the reviewer to `.agents/skills/` in the repo, for teammates who use other agent tools. Existing files are kept. |
 
-Claude Code plugin users should not pass `--agents-skills`. Claude Code's skills documentation lists `.claude/skills/`, `~/.claude/skills/` and plugin `skills/` folders as skill locations and does not list `.agents/skills/`, so Claude Code does not read the copies. The plugin already gives it the skills. (Checked on the docs page code.claude.com/docs/en/skills; its last part was not read, so a mention there is not ruled out.) Skills that dispatch `req-reviewer` do the review inline when the tool has no subagent support.
+Use `--agents-skills` for teammates who work with other agent tools. Claude Code's skills documentation lists `.claude/skills/`, `~/.claude/skills/` and plugin `skills/` folders as skill locations and does not list `.agents/skills/`, so Claude Code does not read the copies. Passing the flag costs Claude Code and plugin users nothing. The script never overwrites, so the copies go stale after a kit update: delete `.agents/skills/req-*` and run the script again to refresh them. Skills that dispatch `req-reviewer` do the review inline when the tool has no subagent support.
 
 The script never overwrites an existing file, and it does not commit or push. Its "Remaining steps" output lists what to do by hand. Then fill in `team.md`, commit, and add a branch rule that requires the `requirements` check.
 

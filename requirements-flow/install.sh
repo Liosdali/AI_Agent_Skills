@@ -18,8 +18,8 @@ Options:
   --req-root <dir>          Folder for the requirements, relative to the repo root (default: .)
   --owner <team>            GitHub user or team for CODEOWNERS. Example: @org/requirements
   --lang tr|en              Language for the smell checks (default: en)
-  --agents-skills           Also copy the req-* skills to .agents/skills/ for other agent tools
-                            (Claude Code plugin users do not need this)
+  --agents-skills           Also copy the req-* skills to .agents/skills/ for teammates on other agent tools
+                            (Claude Code does not read that folder; it costs nothing there)
   -h, --help                Shows this help
 USAGE
 }
