@@ -237,7 +237,10 @@ def team_issues(node, extra_files=None, status="open"):
     f = {"refine/pay.md": tree(node, status)}
     f.update(extra_files or {})
     # the base requirement points at N1; nodes written without reqs: legitimately leave it dangling
-    return [m for m in issues(f) if "does not list REQ-pay-refund-limit" not in m]
+    out = issues(f)
+    if "\nreqs:" not in node:
+        out = [m for m in out if "does not list REQ-pay-refund-limit" not in m]
+    return out
 
 
 class TeamNodes(unittest.TestCase):
@@ -306,7 +309,10 @@ class TeamNodes(unittest.TestCase):
                                                    extra="closed_with_missing: [mehmet]")), [], pol)
         m = team_issues(team_node(policy="all", answers=[a], answer="a", deadline=None,
                                   extra="closed_with_missing: [mehmet]"))
-        self.assertTrue(has(m, "deadline"), m)
+        self.assertTrue(has(m, "closed_with_missing needs a deadline"), m)
+        m = team_issues(team_node(policy="all", answers=[a, ("mehmet", "a", "user")], answer="a",
+                                  extra="closed_with_missing: []"))
+        self.assertTrue(has(m, "delete closed_with_missing"), m)
 
     def test_nobody_answered(self):
         def node(more="", **kw):
@@ -317,6 +323,9 @@ class TeamNodes(unittest.TestCase):
         self.assertEqual(team_issues(node(more="no_requirement: nobody needs it")), [])
         m = team_issues(node())
         self.assertTrue(has(m, "needs out_of_scope or no_requirement"), m)
+        for key in ("reqs: [REQ-pay-refund-limit]", "children: [N2]"):
+            m = team_issues(node(more="out_of_scope: [a]\n" + key))
+            self.assertTrue(has(m, "must not list children or reqs"), (key, m))
         m = team_issues(node(more="out_of_scope: [a]", answer="a"))
         self.assertTrue(has(m, "answer is not allowed when nobody answered"), m)
         self.assertEqual(team_issues(node(more="out_of_scope: [a]"), status="closed"), [])
@@ -333,7 +342,8 @@ class TeamNodes(unittest.TestCase):
     def test_small_rules(self):
         m = team_issues(team_node(audience="[ayse, ayse]"))
         self.assertTrue(has(m, "more than once"), m)
-        m = team_issues(team_node(policy="quorum-0", answers=[("ayse", "a", "user")], answer="a"))
+        m = team_issues(team_node(policy="quorum-0", answers=[("ayse", "a", "user"), ("mehmet", "b", "user")],
+                                  answer="a"))
         self.assertTrue(has(m, "policy 'quorum-0'") and not has(m, "answers differ"), m)
         m = team_issues(team_node(answers=[("ayse", "a", "user"), ("zeynep", "b", "user")], answer="a"))
         self.assertTrue(has(m, "zeynep is not in the audience") and not has(m, "answers differ"), m)
@@ -396,12 +406,10 @@ class TeamNodes(unittest.TestCase):
         noans = opts.replace("answer: b", "note: none")
         m = team_issues(node("b"), {**files(), "decisions/CONFLICT-x/options.md": noans})
         self.assertTrue(has(m, "winner B of CONFLICT-x has no answer"), m)
-        only = files()
-        del only["decisions/CONFLICT-x/options.md"]
         m = team_issues(node("b"), {"decisions/CONFLICT-x/result.md": res("decided", "B")})
         self.assertTrue(has(m, "cannot be read"), m)
         quoted = opts.replace("answer: b", 'answer: "#1A73E8"  # note')
-        self.assertEqual(team_issues(node("#1A73E8"), {**files(), "decisions/CONFLICT-x/options.md": quoted}), [])
+        self.assertEqual(team_issues(node('"#1A73E8"'), {**files(), "decisions/CONFLICT-x/options.md": quoted}), [])
         m = team_issues(node("b").replace("CONFLICT-x", "nonsense"))
         self.assertTrue(has(m, "decision"), m)
 

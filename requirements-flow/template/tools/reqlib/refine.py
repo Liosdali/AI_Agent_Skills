@@ -153,7 +153,14 @@ def _closed_missing(node: Node, audience: List[str], got: set) -> bool:
     return bool(missing) and set(missing) == set(audience) - got and bool(_text(node.fields.get("deadline")))
 
 
+def _valid_policy(policy: str, audience: List[str]) -> bool:
+    m = _QUORUM.match(policy)
+    return policy in ("first", "all") or bool(m and 1 <= int(m.group(1)) <= len(set(audience)))
+
+
 def _policy_met(node: Node, audience: List[str], policy: str) -> bool:
+    if not _valid_policy(policy, audience):
+        return False
     got = _got(node, audience)
     if _closed_missing(node, audience, got):
         return True
@@ -209,8 +216,7 @@ def _check_team_node(n: Node, handles: set, repo: Path, req_root: str, nerr) -> 
     if not policy:
         nerr("policy is required with audience")
     else:
-        m = _QUORUM.match(policy)
-        if policy not in ("first", "all") and not (m and 1 <= int(m.group(1)) <= len(set(audience))):
+        if not _valid_policy(policy, audience):
             nerr("policy '%s' must be first, quorum-<n> with 1 <= n <= audience size, or all" % policy)
     deadline = _text(f.get("deadline"))
     if not deadline:
@@ -232,8 +238,13 @@ def _check_team_node(n: Node, handles: set, repo: Path, req_root: str, nerr) -> 
     got = _got(n, audience)
     if "closed_with_missing" in f and not _closed_missing(n, audience, got):
         want = set(audience) - got
-        nerr("closed_with_missing must be exactly the audience members who did not answer: %s (and deadline set)"
-             % (", ".join(sorted(want)) or "none"))
+        if not want:
+            nerr("everyone answered; delete closed_with_missing")
+        elif set(list_value(f.get("closed_with_missing"))) != want:
+            nerr("closed_with_missing must be exactly the audience members who did not answer: %s"
+                 % ", ".join(sorted(want)))
+        else:
+            nerr("closed_with_missing needs a deadline")
     decision = _text(f.get("decision"))
     if decision and not _VOTE.match(decision):
         nerr("decision '%s' must look like vote: CONFLICT-<slug>" % decision)
@@ -347,6 +358,8 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                 if _text(f.get("by")) not in handles:
                     nerr("answered node needs by: <handle from team.md>")
             if settled:
+                if nobody and any(list_value(f.get(k)) for k in ("children", "reqs")):
+                    nerr("nobody answered; the node must not list children or reqs")
                 keys = ("out_of_scope",) if nobody else ("children", "reqs", "out_of_scope")
                 if not any(list_value(f.get(k)) for k in keys) and not _text(f.get("no_requirement")):
                     nerr("%s node needs %s or no_requirement" % (
