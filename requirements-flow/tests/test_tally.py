@@ -96,7 +96,8 @@ class TallyTest(unittest.TestCase):
         files["reqs/REQ-pay-b.md"] = req_text(id="REQ-pay-b", author="ayse")
         files[DIR + "/options.md"] = OPTIONS.replace("options: [A, B]", "options: [A, B]\nelectorate: [can, dilek, zeynep]")
         repo = make_repo(files)
-        start(repo, ".", C, D)
+        self.assertEqual(start(repo, ".", C, D), "zeynep")  # team.md order within the electorate
+        self.assertIn("facilitator: zeynep\n", read(repo, "facilitator.md"))
         self.assertIn("electorate: [can, dilek, zeynep]\n", read(repo, "facilitator.md"))
         vote(repo, "can", 1, A=5, B=3)
         vote(repo, "dilek", 1, A=5, B=3)
