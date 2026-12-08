@@ -57,7 +57,7 @@ Requirements root: `.`
 | 6 | Settle + approve (`req-decide`): every finding gets a decision | People, script gates | All findings decided, one teammate approves the PR |
 | 7 | Compile + baseline (`req-compile`): `<req-root>/releases/<release>.md`, then tag `req/<release>` | Script | Compile passes |
 | 8 | Implement (`req-implement`): requirements in release order; tests first, each with the marker `<ID>#AC<n>` in its name or a comment next to it; an open point stops the work and goes back to `req-write` as a change; requirement files stay unchanged | Claude Code | `trace` shows every non-manual AC covered; the code repo's tests pass |
-| 9 | Verify (`req-verify`) | Agent + script, person confirms | Report has no drift; status set to `done` for aligned requirements |
+| 9 | Verify (`req-verify`): run the code repo's tests and `trace`; open each marked test and check that it checks its criterion with the exact values, at its layer, and passes; check that the code does what the statement says; class each requirement aligned, drift or gap with `file:line` evidence; write `<req-root>/reports/verify-<release>.md` (print it with a dedicated requirements repo); list `manual` criteria for a person; a drift is fixed in code or becomes a change through `req-write`, and a person picks which; requirement files stay unchanged except `status` | Agent + script, person confirms | Report has no drift or gap; status set to `done` for aligned requirements, only with a person's agreement |
 | ↺ | Change: a baselined requirement changes only through a new requirement with `supersedes:`; the old one becomes `superseded`; restart at stage 4 | Agent + people | New release file lists the change |
 
 ## Requirement files

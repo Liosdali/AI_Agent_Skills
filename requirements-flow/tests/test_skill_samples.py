@@ -104,6 +104,13 @@ class SkillSampleTest(unittest.TestCase):
         for line in lines:
             self.assertEqual(MARKER.findall(line), ["REQ-example-refund#AC1"], line)
 
+    def test_req_verify_report_shape_and_no_live_markers(self):
+        text = (SKILLS / "req-verify" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(MARKER.findall(text), [])  # a copy in .agents/skills of a code repo must not count as coverage
+        (report,) = samples("req-verify")
+        self.assertEqual(re.findall(r"^## (.+)$", report, re.M),
+                         ["Summary", "Decisions needed", "Drift", "Gaps", "Aligned", "Manual checks"])
+
 
 if __name__ == "__main__":
     unittest.main()
