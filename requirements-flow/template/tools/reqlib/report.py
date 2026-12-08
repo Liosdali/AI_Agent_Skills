@@ -167,6 +167,9 @@ def check_pr(repo: Path, req_root: str, base: str, reqs: List[Requirement]) -> L
         return [Issue("error", "git", "base ref %s not found; fetch full history (fetch-depth: 0)" % base)]
     changed, deleted = _req_files(repo, req_root, base)
     issues = [Issue("error", p, "requirement files are never deleted") for p in deleted]
+    # a cut branch must not vanish without a record; prototype .html files may go
+    issues += [Issue("error", p, "refine files are never deleted")
+               for p in changed_files(repo, base, _join(req_root, "refine"))[1] if p.endswith(".md")]
     issues += _refine_vote_issues(repo, req_root, base, reqs)
     if not changed:
         return issues

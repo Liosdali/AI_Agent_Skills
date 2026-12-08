@@ -65,8 +65,8 @@ def find_markers(code_dir: Path, files: List[str]) -> Dict[str, List[str]]:
     found: Dict[str, List[str]] = {}
     for f in files:
         try:
-            text = (code_dir / f).read_bytes().decode("utf-8")
-        except (OSError, UnicodeDecodeError):
+            text = (code_dir / f).read_bytes().decode("utf-8", "replace")  # markers are ASCII
+        except OSError:
             continue
         for mk in set(MARKER.findall(text)):
             found.setdefault(mk, []).append(f)

@@ -13,7 +13,7 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
 ## Steps
 
 1. If no release name was given, ask for one. Names must sort in time order, for example `2026-S50`, and may hold only letters, digits, `.`, `_` and `-`.
-2. Run `sh tools/req.sh compile --release <X>`. It refuses to run while `<req-root>/reqs` has uncommitted changes; ask the user to commit them first. If it fails, report each error as printed. Fix the requirement files only with the user's agreement, then run it again.
+2. Run `sh tools/req.sh compile --release <X>`. It refuses to run while `<req-root>/reqs`, `<req-root>/refine` or `<req-root>/decisions` has uncommitted changes; ask the user to commit them first. If it fails, report each error as printed. Fix the requirement files only with the user's agreement, then run it again.
 3. On success it writes `<req-root>/releases/<X>.md`. Find the previous release file in `<req-root>/releases/` and show `git diff --no-index` between it and the new file. If there is no previous file, say so.
 4. Ask the user to review and merge the compiled file through a PR.
 5. After the user says it is merged, offer to tag the merged main branch locally. Create the tag only after the user agrees, and tag `origin/main` after fetching it, never the PR branch:

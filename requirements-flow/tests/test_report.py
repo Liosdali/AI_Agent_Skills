@@ -163,6 +163,13 @@ class PrTests(unittest.TestCase):
         git(self.repo, "commit", "-m", "rm")
         self.assertTrue(any("never deleted" in i.message for i in self.pr()))
 
+    def test_pr_deleted_refine_file(self):
+        git(self.repo, "rm", "-q", "refine/pay.md")
+        git(self.repo, "commit", "-m", "rm")
+        issues = self.pr()
+        self.assertTrue(any(i.where == "refine/pay.md" and "refine files are never deleted" in i.message
+                            for i in issues), issues)
+
     def test_pr_no_req_changes_no_report_needed(self):
         self.commit({"inbox/ayse-2026-12-07.md": "note\n"})
         self.assertEqual(self.pr(), [])

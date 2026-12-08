@@ -92,6 +92,7 @@ The check does not judge whether a node is really a leaf or whether a named scre
 
 - A new file starts `open`. Nodes are added and answered over one or more sessions and people.
 - Set `status: closed` when every node is answered and leads to children, requirements, cuts or a `no_requirement` reason.
+- Never delete a refine file. The PR check (`check --base`) fails when one is deleted.
 - `closed` is final. Do not edit a closed file. Once a requirement that links to it is in a baseline (`req/<X>` tag), the check fails when its content changes or the file is deleted.
 - Cut work comes back as a new inbox item and a new refine file with `continues:` and `continues_item:`.
 

@@ -41,8 +41,10 @@ def baselined(repo: Path, req_root: str) -> Tuple[Optional[str], Dict[str, Tuple
     return tag, frozen
 
 
-def check_baseline(repo: Path, req_root: str, reqs: List[Requirement]) -> List[Issue]:
-    tag, frozen = baselined(repo, req_root)
+def check_baseline(repo: Path, req_root: str, reqs: List[Requirement],
+                   baseline: Optional[tuple] = None) -> List[Issue]:
+    """baseline: the result of baselined(), when the caller already has it."""
+    tag, frozen = baseline or baselined(repo, req_root)
     current = {r.path: r for r in reqs}
     issues: List[Issue] = []
     for path, (fm, body) in sorted(frozen.items()):
@@ -60,9 +62,10 @@ def _same_refine(a: Refine, b: Refine) -> bool:
     return canon(a) == canon(b)
 
 
-def check_refine_baseline(repo: Path, req_root: str, refines: List[Refine]) -> List[Issue]:
+def check_refine_baseline(repo: Path, req_root: str, refines: List[Refine],
+                          baseline: Optional[tuple] = None) -> List[Issue]:
     """Refine files linked from baselined requirements may not change or disappear."""
-    tag, frozen = baselined(repo, req_root)
+    tag, frozen = baseline or baselined(repo, req_root)
     if tag is None:
         return []
     paths = set()

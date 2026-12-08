@@ -44,12 +44,12 @@ class MarkerTest(unittest.TestCase):
         repo = helpers.make_repo({".gitignore": "ign.py\n", "t1.py": "# REQ-pay-a#AC1\n"})
         helpers.write(repo, "t2.py", "# REQ-pay-a#AC2\n")
         helpers.write(repo, "ign.py", "# REQ-pay-a#AC3\n")
-        (repo / "bad.txt").write_bytes(b"\xff\xfe REQ-pay-a#AC4")
+        (repo / "bad.txt").write_bytes(b"\xff\xfe REQ-pay-a#AC4")  # not UTF-8: still searched, markers are ASCII
         files = code_files(repo)
         self.assertEqual(files, sorted(files))
         self.assertNotIn("ign.py", files)
         self.assertEqual(find_markers(repo, files),
-                         {"REQ-pay-a#AC1": ["t1.py"], "REQ-pay-a#AC2": ["t2.py"]})
+                         {"REQ-pay-a#AC1": ["t1.py"], "REQ-pay-a#AC2": ["t2.py"], "REQ-pay-a#AC4": ["bad.txt"]})
 
     def test_requirement_data_is_excluded(self):
         self.assertTrue(excluded("reports/verify-X.md", ".", True))

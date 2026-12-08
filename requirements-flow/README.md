@@ -158,7 +158,7 @@ The script never overwrites an existing file, and it does not commit or push. It
 | `size ... is too large` | `approved` and later need size `XS` or `S`. Ask more questions in `req-write` to split the requirement. |
 | `trace: <ID>#AC<n>: missing` | No test carries that marker. Add a test with `<ID>#AC<n>` in its name or a comment next to it, or run `req-implement`. `no acceptance criteria` means the requirement has no criteria lines; add them through `req-write`. |
 | A commit is blocked | Fix the error in the output. Do not use `--no-verify`. |
-| `commit requirement changes first` | `compare-hash`, `check --base` and `compile` read Git, so they refuse to run while the requirements folder has uncommitted changes. Commit them, then run the command again. |
+| `commit requirement changes first` | `compare-hash`, `check --base` and `compile` read Git, so they refuse to run while `reqs/` has uncommitted changes. `check --base` and `compile` also check `refine/`, and `compile` also checks `decisions/`. The message names the folder. Commit the changes, then run the command again. |
 | A vote is rejected | The voter must be in `team.md` and the last commit touching the file must use that person's git email. |
 | Claude Code cannot edit a protected file | This is expected. Make the change by hand. |
 

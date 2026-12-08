@@ -16,7 +16,7 @@ Requirements root: `.`
   - `sh tools/req.sh tally <CONFLICT> --start|--status|--close`
   - `sh tools/req.sh compile --release <X>`
   - `sh tools/req.sh trace --release <X> [--code <dir>] [--id <REQ-id>]`
-- `compare-hash`, `check --base` and `compile` refuse to run while `<req-root>/reqs` has uncommitted changes. Commit requirement changes first.
+- `compare-hash`, `check --base` and `compile` refuse to run while `<req-root>/reqs` has uncommitted changes; `check --base` and `compile` also while `<req-root>/refine` has, and `compile` also while `<req-root>/decisions` has. Commit requirement changes first.
 - Language and vague-word lists: `<req-root>/req.config`, `<req-root>/smells-en.txt`, `<req-root>/smells-tr.txt`. Team and facilitator order: `<req-root>/team.md`. Terms: `<req-root>/glossary.md`.
 
 ## Core rules
@@ -70,7 +70,7 @@ Requirements root: `.`
   - `refine`: `RF-<slug>#N<k>`, the leaf node in `<req-root>/refine/<slug>.md` that this requirement came from. That node lists this ID in `reqs:`. `approved` and later need the refine file to be `closed`.
   - `screen`: optional, `<menu>/<screen>#<section>`, for example `checkout/payment#methods`.
 - Acceptance criteria: one line each, `- [AC<n>] Given ..., when ..., then ... (test: <layer>)`. Number from 1 in ascending order. The layer is `unit`, `integration`, `e2e` or `manual`; pick the lowest layer that proves the criterion. Write exact values as values: amounts with currency, limits, colour codes, quoted UI text.
-- Refine files are question trees written by `req-write`. Format: `skills/req-write/refine-format.md` in the plugin. A closed refine file is never edited; new work on it goes through a new refine file with `continues:`.
+- Refine files are question trees written by `req-write`. Format: `skills/req-write/refine-format.md` in the plugin. Refine files are never deleted. A closed refine file is never edited; new work on it goes through a new refine file with `continues:`.
 - Files are never deleted: set `cancelled` or `superseded`.
 - A requirement released in the latest `req/<X>` tag (not draft, `release` X or earlier) is frozen: only `status` and `review_by` may change.
 

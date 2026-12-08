@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parent.parent
 RELEASE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")  # also keeps the output path inside releases/
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from reqlib.baseline import check_baseline, check_refine_baseline  # noqa: E402
+from reqlib.baseline import baselined, check_baseline, check_refine_baseline  # noqa: E402
 from reqlib.build import compile_errors, compile_release, load_results  # noqa: E402
 from reqlib.checks import check_inbox, check_requirements  # noqa: E402
 from reqlib.gitutil import GitError, dirty, read_tree  # noqa: E402
@@ -27,16 +27,18 @@ from reqlib.trace import code_files, excluded, find_markers, parse_release, trac
 from reqlib.votes import start, tally  # noqa: E402
 
 
-def dirty_error() -> Optional[str]:
-    """compare-hash, check --base and compile read git; uncommitted requirement files would not count."""
-    reqs_dir = _join(REQ_ROOT, "reqs")
-    if dirty(REPO, reqs_dir):
-        return "%s has uncommitted changes; commit requirement changes first" % reqs_dir
+def dirty_error(*folders: str) -> Optional[Issue]:
+    """compare-hash, check --base and compile need their input folders committed."""
+    for name in folders:
+        path = _join(REQ_ROOT, name)
+        if dirty(REPO, path):
+            return Issue("error", path, "%s has uncommitted changes; commit requirement changes first" % path)
     return None
 
 
 def cmd_check(args) -> int:
     reqs, issues = load_requirements(REPO, REQ_ROOT)
+    baseline = baselined(REPO, REQ_ROOT)  # once: one git call per requirement, and the hook runs on every edit
     try:
         lang = load_config(REPO, REQ_ROOT).get("lang", "en")
         team = load_team(REPO, REQ_ROOT)
@@ -44,16 +46,16 @@ def cmd_check(args) -> int:
                                      load_smells(REPO, REQ_ROOT, lang), lang, REQ_ROOT)
         refines, refine_issues = load_refines(REPO, REQ_ROOT)
         issues += refine_issues + check_refines(refines, reqs, team, REPO, REQ_ROOT)
-        issues += check_refine_baseline(REPO, REQ_ROOT, refines)
+        issues += check_refine_baseline(REPO, REQ_ROOT, refines, baseline)
     except ParseError as e:  # team.md, glossary.md, req.config or a smell list; message starts with the file
         where, _, msg = str(e).partition(": ")
         issues.append(Issue("error", where, msg))
     issues += check_inbox(REPO, REQ_ROOT, strict=bool(args.base))
-    issues += check_baseline(REPO, REQ_ROOT, reqs)
+    issues += check_baseline(REPO, REQ_ROOT, reqs, baseline)
     if args.base:
-        msg = dirty_error()
-        if msg:
-            issues.append(Issue("error", _join(REQ_ROOT, "reqs"), msg))
+        issue = dirty_error("reqs", "refine")
+        if issue:
+            issues.append(issue)
         issues += check_pr(REPO, REQ_ROOT, args.base, reqs)
     errors = [i for i in issues if i.level == "error"]
     lines = ["%s: %s: %s" % (i.level, i.where, i.message) for i in issues]
@@ -68,9 +70,9 @@ def cmd_check(args) -> int:
 
 
 def cmd_compare_hash(args) -> int:
-    msg = dirty_error()
-    if msg:
-        print("error: %s" % msg)
+    issue = dirty_error("reqs")
+    if issue:
+        print("error: %s" % issue.message)
         return 1
     b, h = hashes(REPO, REQ_ROOT, args.base)
     print("base_hash: %s\nhead_hash: %s" % (b, h))
@@ -108,9 +110,9 @@ def cmd_compile(args) -> int:
         print("error: %s: release name may hold only letters, digits, '.', '_' and '-' "
               "and must start with a letter or digit" % args.release)
         return 1
-    msg = dirty_error()
-    if msg:
-        print("error: %s" % msg)
+    issue = dirty_error("reqs", "refine", "decisions")  # decisions feed the Decisions section
+    if issue:
+        print("error: %s" % issue.message)
         return 1
     reqs, issues = load_requirements(REPO, REQ_ROOT)
     try:
@@ -155,6 +157,9 @@ def cmd_trace(args) -> int:
         print("error: %s is not in release %s" % (args.id, args.release))
         return 1
     code_dir = Path(args.code).resolve() if args.code else REPO
+    if not code_dir.is_dir():
+        print("error: %s is not a folder" % args.code)
+        return 1
     same = code_dir == REPO
     files = [f for f in code_files(code_dir) if not excluded(f, REQ_ROOT, same)]
     lines, ok = trace_lines(reqs, find_markers(code_dir, files), args.id)

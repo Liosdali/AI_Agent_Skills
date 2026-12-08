@@ -109,6 +109,14 @@ class CliTest(unittest.TestCase):
         code, _, _ = run_req(_repo(), "trace", "--release", "../x")
         self.assertEqual(code, 1)
 
+    def test_trace_code_must_be_a_folder(self):
+        repo = self._release_repo()
+        for code_dir in (repo / "nope", repo / "tests" / "t.py"):
+            code, out, err = run_req(repo, "trace", "--release", "X", "--code", str(code_dir))
+            self.assertEqual(code, 1, out + err)
+            self.assertTrue(out.startswith("error: ") and "is not a folder" in out, out)
+            self.assertNotIn("Traceback", err)
+
     def test_git_errors_are_reported(self):
         code, out, _ = run_req(_repo(), "compare-hash", "--base", "nope")
         self.assertEqual(code, 1)
@@ -132,6 +140,21 @@ class CliTest(unittest.TestCase):
             self.assertIn("commit requirement changes first", out, args)
         self.assertFalse((repo / "releases").exists())
         self.assertEqual(run_req(repo, "check")[0], 0)  # plain check works on uncommitted files
+
+    def test_dirty_refine_or_decisions_refused(self):
+        repo = _repo(status="approved", release="2026-S50")
+        write(repo, "refine/pay.md", refine_for(["REQ-pay-refund-limit"]).replace("the order total", "the paid total"))
+        for args in (("check", "--base", "main"), ("compile", "--release", "2026-S50")):
+            code, out, _ = run_req(repo, *args)
+            self.assertEqual(code, 1, args)
+            self.assertIn("refine has uncommitted changes", out, args)
+        self.assertEqual(run_req(repo, "compare-hash", "--base", "main")[0], 0)  # it reads reqs/ only
+        git(repo, "checkout", "--", "refine")
+        write(repo, "decisions/CONFLICT-x/options.md", "x\n")  # decisions feed the release's Decisions section
+        code, out, _ = run_req(repo, "compile", "--release", "2026-S50")
+        self.assertEqual(code, 1, out)
+        self.assertIn("decisions has uncommitted changes", out)
+        self.assertFalse((repo / "releases").exists())
 
     def test_unmarked_inbox_warns_on_commit_fails_on_pr(self):
         repo = _repo()
@@ -177,6 +200,8 @@ class CliTest(unittest.TestCase):
         code, out, err = run_req(repo, "tally", "CONFLICT-refund", "--start", env=env)
         self.assertEqual((code, out.strip()), (0, "facilitator: mehmet"), err)
         self.assertTrue((repo / "requirements/decisions/CONFLICT-refund/facilitator.md").is_file())
+        git(repo, "add", "-A")
+        git(repo, "commit", "-m", "start")  # compile refuses uncommitted decisions
         code, out, err = run_req(repo, "compile", "--release", "2026-S50", env=env)
         self.assertEqual(code, 0, out + err)
         self.assertIn("### REQ-pay-a", (repo / "requirements/releases/2026-S50.md").read_text(encoding="utf-8"))

@@ -12,7 +12,7 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
 
 ## Steps
 
-1. Commit requirement changes first. `compare-hash` and `check --base` refuse to run while `<req-root>/reqs` has uncommitted changes. If `git status --porcelain -- <req-root>/reqs` prints anything, stop and ask the user to commit or discard those changes.
+1. Commit requirement changes first. `compare-hash` and `check --base` refuse to run while `<req-root>/reqs` has uncommitted changes, and `check --base` also while `<req-root>/refine` has. If `git status --porcelain -- <req-root>/reqs <req-root>/refine` prints anything, stop and ask the user to commit or discard those changes.
 2. Run `git fetch origin`. If the base ref is missing, stop and tell the user.
 3. Run `sh tools/req.sh compare-hash --base <base>`. Keep the `base_hash` and `head_hash` lines.
 4. Collect the changed requirement IDs (`git diff --name-only <base>...HEAD -- <req-root>/reqs`).
