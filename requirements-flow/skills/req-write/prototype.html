@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- REPLACE: the screen name -->
+<title>Prototype: Pay button</title>
+<style>
+  :root { color-scheme: light dark; --fg: #111; --bg: #fff; --line: #666; --soft: #eee; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #eee; --bg: #111; --line: #999; --soft: #222; } }
+  body { font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 1rem; }
+  h1 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  .scenarios { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+  button { font: inherit; color: var(--fg); background: var(--bg); border: 2px solid var(--line); padding: .4rem .8rem; cursor: pointer; }
+  button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  button:disabled { opacity: .6; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  .screen { border: 2px dashed var(--line); padding: 1rem; max-width: 24rem; }
+  .msg { margin-top: .75rem; padding: .5rem; background: var(--soft); border-left: 4px solid var(--line); }
+  .spinner { display: inline-block; width: .8em; height: .8em; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -.1em; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+</style>
+</head>
+<body>
+<h1>Wireframe prototype (not product code)</h1>
+
+<!-- REPLACE: one button per scenario; label = criterion id and short name; key = a key of SCENARIOS below -->
+<div class="scenarios" role="group" aria-label="Scenarios">
+  <button type="button" data-key="success">AC1 · payment succeeds</button>
+  <button type="button" data-key="declined">AC2 · card declined</button>
+  <button type="button" data-key="loading">AC3 · payment in progress</button>
+</div>
+
+<!-- REPLACE: the screen being shown; render() fills it -->
+<div class="screen" id="screen"></div>
+
+<script>
+// Each scenario sets a fixed state. No randomness, no network.
+// REPLACE: the fields and values that describe your screen.
+var SCENARIOS = {
+  success:  { busy: false, error: "",                              done: true,  note: "Typed by the user: <b>Ada & Co</b>" },
+  declined: { busy: false, error: "Your card was declined.",       done: false, note: "" },
+  loading:  { busy: true,  error: "",                              done: false, note: "" }
+};
+var state = {};
+
+// Escape text before it goes into innerHTML.
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+
+// REPLACE: the markup of your screen, built from state.
+function render() {
+  var h = '<button type="button"' + (state.busy ? ' disabled aria-busy="true"' : '') + '>' +
+    (state.busy ? '<span class="spinner" aria-hidden="true"></span> Paying...' : 'Pay $20.00') + '</button>';
+  if (state.error) h += '<div class="msg" role="alert">' + esc(state.error) + '</div>';
+  if (state.done) h += '<div class="msg" role="status">Payment received.</div>';
+  if (state.note) h += '<p>' + esc(state.note) + '</p>';
+  document.getElementById("screen").innerHTML = h;
+}
+
+// A scenario button resets the whole state, then draws it.
+function pick(key) {
+  state = Object.assign({}, SCENARIOS[key]);
+  document.querySelectorAll(".scenarios button").forEach(function (b) {
+    b.setAttribute("aria-pressed", String(b.dataset.key === key));
+  });
+  render();
+}
+
+document.querySelectorAll(".scenarios button").forEach(function (b) {
+  b.addEventListener("click", function () { pick(b.dataset.key); });
+});
+pick("success");
+</script>
+</body>
+</html>

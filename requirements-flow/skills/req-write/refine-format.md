@@ -44,6 +44,7 @@ No other frontmatter key is allowed.
 | `deadline` | With `audience` | `YYYY-MM-DD` |
 | `closed_with_missing` | Deadline passed, policy not met | The audience members who did not answer |
 | `decision` | Team answers disagree | `vote: CONFLICT-<slug>` |
+| `prototype` | UI branch with a wireframe | `refine/<slug>/<nid>.html`: this file's slug and this node's ID. The file must exist |
 
 Delete `owner:` when the node gets its answer.
 
@@ -74,6 +75,7 @@ Each broken rule is an error.
 - `id` equals `RF-<file name>`; only the frontmatter keys above; `status` is `open` or `closed`; `author` is in `team.md`; `source` is set; `## Request` is present and not empty.
 - Node headings match `## N<k> · <title>`; no duplicate node; only the node keys above.
 - Every node has `question:`.
+- `prototype:` is `refine/<slug>/<nid>.html` for this file and node, and that file exists.
 - A node without `audience:` and without an answer has `owner:` with a `team.md` handle.
 - A node without `audience:` and with an answer has `source:` (`suggestion` or `user`), `by:` (a `team.md` handle) and at least one of `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`. A team node is checked by the team rule below; it takes no `owner`, `by` or node-level `source`.
 - `recommended:` items are in `options:`. With `source: suggestion`, the answer parts are in `options:`.

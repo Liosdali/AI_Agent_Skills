@@ -17,7 +17,7 @@ _ANSWER_RE = re.compile(r"^- ([^:\s]+):\s*(.+?)\s+\(source:\s*(suggestion|user)\
 REFINE_KEYS = {"id", "source", "author", "status", "continues", "continues_item"}
 NODE_KEYS = {"question", "options", "recommended", "answer", "source", "by", "owner", "parent",
              "children", "reqs", "out_of_scope", "no_requirement",
-             "audience", "policy", "deadline", "closed_with_missing", "decision"}
+             "audience", "policy", "deadline", "closed_with_missing", "decision", "prototype"}
 _APPROVED = ("approved", "in-progress", "done")
 _REF_RE = re.compile(r"^(RF-[^#\s]+)#(N\d+)$")
 _VOTE = re.compile(r"^vote:\s*(CONFLICT-[a-z0-9]+(?:-[a-z0-9]+)*)$")
@@ -349,6 +349,13 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                 nerr("unknown key '%s'" % k)
             if not _text(f.get("question")):
                 nerr("question is missing")
+            proto = _text(f.get("prototype"))
+            if proto:
+                want = "refine/%s/%s.html" % (r.slug, n.nid)
+                if proto != want:
+                    nerr("prototype must be %s" % want)
+                elif not (Path(repo) / _join(req_root, proto)).is_file():
+                    nerr("prototype file %s does not exist" % proto)
             answered = bool(_text(f.get("answer")))
             audience = "audience" in f
             settled, nobody = answered, False

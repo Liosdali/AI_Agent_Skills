@@ -12,6 +12,7 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
 
 Files in this skill's folder:
 - `refine-format.md`: the refine file format, its rules and a worked sample. Read it before you write a refine file.
+- `prototype.md`: the wireframe prototype for a UI branch (step 7a). `prototype.html` is its template.
 - `questions/*.md`: question banks. Read only the ones that fit the request (step 6).
 
 ## Steps
@@ -98,6 +99,10 @@ When a question belongs to several people, write a team node instead of `owner:`
 2. Every part ends up in `answer:` or in that node's `out_of_scope:` list, in the words of the option. Never drop a part without a record.
 3. Only parts of the requested work are cuts. An option that is simply not chosen in a detail question, such as a colour, is not a cut.
 4. Cut work comes back later through a new inbox item and a new refine file with `continues:` and `continues_item:` (see `refine-format.md`).
+
+### 7a. Wireframe prototype
+
+When a branch changes a screen, offer a clickable wireframe before you write its leaves. Read `prototype.md`. Write it to `<req-root>/refine/<slug>/<nid>.html`, set `prototype:` on that node and show it to the user. Write no leaf for the branch until the user approves it.
 
 ### 8. Leaves
 

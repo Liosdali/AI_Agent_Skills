@@ -213,6 +213,20 @@ class RefineChecks(unittest.TestCase):
         m = issues({"refine/pay.md": refine_for(["REQ-pay-refund-limit"]).replace("Refunds need a limit.", "")})
         self.assertTrue(has(m, "Request"), m)
 
+    def test_prototype_path_and_existence(self):
+        base = refine_for(["REQ-pay-refund-limit"])
+
+        def run(value, files=None):
+            f = {"refine/pay.md": base.replace("by: ayse", "by: ayse\nprototype: " + value)}
+            f.update(files or {})
+            return issues(f)
+
+        m = run("refine/other/N1.html", {"refine/other/N1.html": "<html></html>"})
+        self.assertTrue(has(m, "prototype must be refine/pay/N1.html"), m)
+        m = run("refine/pay/N1.html")
+        self.assertTrue(has(m, "prototype file refine/pay/N1.html does not exist"), m)
+        self.assertEqual(run("refine/pay/N1.html", {"refine/pay/N1.html": "<html></html>"}), [])
+
 
 def team_node(audience="[ayse, mehmet]", policy="first", deadline="2026-12-20", answer=None, answers=(),
               extra="", options="[a, b]", reqs=True):
