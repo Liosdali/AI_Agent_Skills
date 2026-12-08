@@ -72,10 +72,10 @@ Use a team node when a question belongs to several people. Do not write `owner`,
 
 Each broken rule is an error.
 
-- `id` equals `RF-<file name>`; only the frontmatter keys above; `status` is `open` or `closed`; `author` is in `team.md`; `source` is set; `## Request` is present and not empty.
+- The file name is a slug (lowercase letters, digits and `-`); `id` equals `RF-<file name>`; only the frontmatter keys above; `status` is `open` or `closed`; `author` is in `team.md`; `source` is set; `## Request` is present and not empty.
 - Node headings match `## N<k> · <title>`; no duplicate node; only the node keys above.
 - Every node has `question:`.
-- `prototype:` is `refine/<slug>/<nid>.html` for this file and node, and that file exists.
+- `prototype:` is `refine/<slug>/<nid>.html` for this file and node, and that file exists with exactly that case.
 - A node without `audience:` and without an answer has `owner:` with a `team.md` handle.
 - A node without `audience:` and with an answer has `source:` (`suggestion` or `user`), `by:` (a `team.md` handle) and at least one of `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`. A team node is checked by the team rule below; it takes no `owner`, `by` or node-level `source`.
 - `recommended:` items are in `options:`. With `source: suggestion`, the answer parts are in `options:`.
@@ -84,7 +84,7 @@ Each broken rule is an error.
 - `status: closed` needs every node answered. A team node whose whole audience is in `closed_with_missing` counts as settled; it needs `out_of_scope:` or `no_requirement:`.
 - A requirement with status `approved`, `in-progress` or `done` needs its refine file `closed`.
 - `continues:` names an existing node, and `continues_item:` is in that node's `out_of_scope:`.
-- A team node: `audience` handles are in `team.md`, are not `team` and have no duplicates; `policy` and `deadline` are set; every answer line is from an audience member; `answer:` is set only after the policy is met; `closed_with_missing` is exactly the audience minus the answerers.
+- A team node: `audience` handles are in `team.md`, are not `team` and have no duplicates; `policy` and `deadline` are set; every answer line is from an audience member and is not empty (an empty line does not count toward the policy); `answer:` is set only after the policy is met; `closed_with_missing` is exactly the audience minus the answerers.
 
 The check does not judge whether a node is really a leaf or whether a named screen exists. You do that in `req-write`.
 

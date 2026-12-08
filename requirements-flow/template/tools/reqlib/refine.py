@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -19,8 +20,9 @@ NODE_KEYS = {"question", "options", "recommended", "answer", "source", "by", "ow
              "children", "reqs", "out_of_scope", "no_requirement",
              "audience", "policy", "deadline", "closed_with_missing", "decision", "prototype"}
 _APPROVED = ("approved", "in-progress", "done")
-_REF_RE = re.compile(r"^(RF-[^#\s]+)#(N\d+)$")
-_VOTE = re.compile(r"^vote:\s*(CONFLICT-[a-z0-9]+(?:-[a-z0-9]+)*)$")
+SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+REFINE_REF = re.compile(r"^(RF-%s)#(N\d+)$" % SLUG.pattern)
+_VOTE = re.compile(r"^vote:\s*(CONFLICT-%s)$" % SLUG.pattern)
 _QUORUM = re.compile(r"^quorum-(\d+)$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -140,7 +142,7 @@ def load_refines(repo: Path, req_root: str) -> Tuple[List[Refine], List[Issue]]:
 
 
 def parse_ref(value: str) -> Optional[Tuple[str, str]]:
-    m = _REF_RE.match(value.strip())
+    m = REFINE_REF.match(value.strip())
     return (m.group(1), m.group(2)) if m else None
 
 
@@ -155,7 +157,7 @@ def _text(v) -> str:
 
 
 def _got(node: Node, audience: List[str]) -> set:
-    return {a.handle for a in node.answers if a.handle in audience}
+    return {a.handle for a in node.answers if a.handle in audience and a.norm}  # an empty answer is no answer
 
 
 def _closed_missing(node: Node, audience: List[str], got: set) -> bool:
@@ -242,7 +244,9 @@ def _check_team_node(n: Node, handles: set, repo: Path, req_root: str, nerr) -> 
         elif a.handle in seen:
             nerr("more than one answer from %s" % a.handle)
         seen.add(a.handle)
-        if a.source == "suggestion":
+        if not a.norm:
+            nerr("answer from %s is empty; quote a value with # or ," % a.handle)
+        elif a.source == "suggestion":
             for v in a.items:
                 if v.strip() not in options:
                     nerr("source is suggestion but answer '%s' from %s is not in options" % (v, a.handle))
@@ -311,6 +315,8 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
             issues.append(Issue("error", where, msg))
 
         stem = r.path.rsplit("/", 1)[-1][:-3] if r.path.endswith(".md") else r.path
+        if not SLUG.fullmatch(stem):
+            err("file name '%s' must be a slug: lowercase letters, digits and single hyphens" % stem)
         if r.id != "RF-" + stem:
             err("id '%s' must be 'RF-%s' (the file name)" % (r.id, stem))
         for k in sorted(set(r.fields) - REFINE_KEYS):
@@ -354,8 +360,12 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                 want = "refine/%s/%s.html" % (r.slug, n.nid)
                 if proto != want:
                     nerr("prototype must be %s" % want)
-                elif not (Path(repo) / _join(req_root, proto)).is_file():
-                    nerr("prototype file %s does not exist" % proto)
+                else:
+                    p = Path(repo) / _join(req_root, proto)
+                    # exact case of folder and file, also on case-insensitive file systems (Git is not)
+                    if not (p.is_file() and p.name in os.listdir(str(p.parent))
+                            and p.parent.name in os.listdir(str(p.parent.parent))):
+                        nerr("prototype file %s does not exist" % proto)
             answered = bool(_text(f.get("answer")))
             audience = "audience" in f
             settled, nobody = answered, False

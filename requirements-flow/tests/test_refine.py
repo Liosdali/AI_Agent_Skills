@@ -96,6 +96,7 @@ class RefineParse(unittest.TestCase):
         self.assertEqual(parse_ref("RF-shop#N3"), ("RF-shop", "N3"))
         self.assertIsNone(parse_ref("RF-shop"))
         self.assertIsNone(parse_ref("shop#N3"))
+        self.assertIsNone(parse_ref("RF-Pay_Button#N3"))  # the same slug form the requirement check asks for
 
     def test_load_refines_reports_parse_errors(self):
         repo = make_repo({"refine/good.md": SHOP, "refine/bad.md": "no frontmatter\n"})
@@ -213,6 +214,12 @@ class RefineChecks(unittest.TestCase):
         m = issues({"refine/pay.md": refine_for(["REQ-pay-refund-limit"]).replace("Refunds need a limit.", "")})
         self.assertTrue(has(m, "Request"), m)
 
+    def test_file_name_must_be_a_slug(self):
+        bad = ("---\nid: RF-Pay_Button\nsource: inbox/a.md#L1\nauthor: ayse\nstatus: open\n---\n"
+               "## Request\nr\n\n## N1 · A\nquestion: q?\nowner: ayse\n")
+        m = issues({"refine/Pay_Button.md": bad})
+        self.assertTrue(has(m, "refine/Pay_Button.md: file name 'Pay_Button' must be"), m)
+
     def test_prototype_path_and_existence(self):
         base = refine_for(["REQ-pay-refund-limit"])
 
@@ -226,6 +233,9 @@ class RefineChecks(unittest.TestCase):
         m = run("refine/pay/N1.html")
         self.assertTrue(has(m, "prototype file refine/pay/N1.html does not exist"), m)
         self.assertEqual(run("refine/pay/N1.html", {"refine/pay/N1.html": "<html></html>"}), [])
+        for wrong in ("refine/pay/n1.html", "refine/PAY/N1.html"):  # exact case, also on Windows and macOS
+            m = run("refine/pay/N1.html", {wrong: "<html></html>"})
+            self.assertTrue(has(m, "prototype file refine/pay/N1.html does not exist"), (wrong, m))
         for bad in ("refine/x/../../secret.html", "refine\\pay\\N1.html"):
             m = run(bad, {"secret.html": "x"})
             self.assertTrue(has(m, "prototype must be"), m)
@@ -394,6 +404,19 @@ class TeamNodes(unittest.TestCase):
         self.assertEqual(node_status(n), "disagreed")
         n.answers[:] = []
         self.assertEqual(node_status(n), "unanswered")
+
+    def test_empty_answer_line_is_an_error(self):
+        from reqlib.refine import node_status
+        both = [("ayse", "#1A73E8", "user"), ("mehmet", "#FF0000", "user")]  # unquoted: '#' starts a comment
+        n = parse_refine("refine/pay.md", tree(team_node(answers=both))).node("N1")
+        self.assertEqual(node_status(n), "unanswered")
+        m = team_issues(team_node(answers=both))
+        self.assertTrue(has(m, "answer from ayse is empty") and has(m, "answer from mehmet is empty"), m)
+        m = team_issues(team_node(answers=[("ayse", "#1A73E8", "suggestion")]))
+        self.assertTrue(has(m, "answer from ayse is empty"), m)
+        m = team_issues(team_node(policy="all", answer="a",
+                                  answers=[("ayse", "a", "user"), ("mehmet", '""', "user")]))
+        self.assertTrue(has(m, "policy is not met") and not has(m, "answers differ"), m)
 
     def test_agreed_answer_must_match(self):
         two = [("ayse", "a, b", "user"), ("mehmet", " a, b ", "user")]

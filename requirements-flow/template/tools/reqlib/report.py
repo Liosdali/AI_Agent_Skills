@@ -9,11 +9,10 @@ from typing import Dict, List, Optional, Tuple
 from .baseline import baselined, tree_requirements
 from .gitutil import changed_files, current_branch, git, read_tree, ref_exists
 from .model import Issue, ParseError, Requirement, _join, _value, parse_frontmatter, read_text
-from .refine import parse_refine
+from .refine import _VOTE, parse_refine
 from .votes import as_list, read_result, verify_result
 
 _HEADING = re.compile(r"^### (F\d+) · (duplicate|overlap|conflict|dependency)$")
-_VOTE = re.compile(r"^vote:\s*(CONFLICT-[a-z0-9]+(?:-[a-z0-9]+)*)$")
 
 _LIGHT = ("merge", "cancel", "depend", "accepted-difference")
 

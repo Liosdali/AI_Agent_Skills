@@ -6,6 +6,7 @@ from typing import Dict, List
 
 from .model import (TEST_LAYERS, Issue, Member, ParseError, Requirement, _join, fold, list_items,
                     parse_acs, read_text)
+from .refine import REFINE_REF
 
 REQUIRED = ("id", "title", "area", "type", "status", "author", "source", "size", "refine")
 ENUMS = {
@@ -14,7 +15,6 @@ ENUMS = {
 }
 SIZES = ("XS", "S", "M", "L", "XL")
 READY_SIZES = ("XS", "S")
-REFINE_REF = re.compile(r"^RF-[a-z0-9]+(-[a-z0-9]+)*#N\d+$")
 SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
 MAX_WORDS = 30
 ID_RE = re.compile(r"^REQ-[a-z0-9]+(-[a-z0-9]+)+$")
