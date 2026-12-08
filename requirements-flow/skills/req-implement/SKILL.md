@@ -46,7 +46,10 @@ Take the requirements in the order of `## Requirements`. Finish one before you s
    - Make the test check the criterion's Given, When and Then. A marker on a test that does not check its criterion is a false trace.
 5. Run the new tests. Each must fail because the behaviour is missing. If one passes before you change code, check that it tests the criterion. If it does, the code already has this behaviour; say so in the result.
 6. Implement the smallest change that makes the tests pass and does what the statement says. Use the release file's exact values in the code too. Add nothing that no requirement states: no extra option, field, message, screen or setting.
-7. Change an existing test only where it asserts the exact old behaviour that this requirement's statement or a criterion replaces: the same element, the old value. Examples: a test that checks the old button colour, or a test with the old ID's markers when `## Changes` lists `<old ID> → <ID>`. Change its assertion to the new behaviour, and give it this requirement's marker if it now checks one of its criteria. Note each such test with its old and new assertion. Change no other existing test.
+7. Existing tests are tests that this release's work did not write. Tests that carry this release's markers (step 2.4) are your own work; you may fix them so that each checks its own criterion. Change an existing test only in these cases:
+   - It carries no requirement marker and asserts the exact old behaviour that this requirement's statement or a criterion replaces: the same element, the old value. Example: a test that checks the old button colour.
+   - It carries another requirement's marker, and `## Changes` lists `<that ID> → <ID>`. If the test now checks one of this requirement's criteria, replace the old marker with this requirement's marker. Otherwise remove the old marker: the superseded requirement loses that coverage, as expected.
+   Change the test's assertion to the new behaviour. Give it this requirement's marker if it now checks one of its criteria. Note each changed test with its old and new assertion. Change no other existing test.
 8. Run the code repo's full test command and the other checks its rules name. Every test must pass, except the ones that failed before you started and the tests of a requirement you stopped on.
 9. Run the trace command with `--id <ID>`. Each criterion that is not `manual` must list a file, and the exit code must be 0. A `missing` line means the marker is absent or misspelled, or the test is not written yet. Fix the test; never add a marker on its own.
 10. Tell the user in one or two lines: the requirement, the files changed, the test result and the trace lines. Add each existing test you changed, with its old and new assertion.
@@ -64,7 +67,8 @@ it("REQ-example-refund#AC1 rejects a refund above the order total", ...)   test 
 Stop work on the requirement when any of these is true. Do not decide it in code, and do not pick the answer that looks obvious.
 - A value the code needs is not in the requirement: a limit, a text the user sees, a colour, a format, a time-out, an order.
 - The statement and a criterion, or two criteria, say different things.
-- The requirement conflicts with existing code, an existing test or another requirement on behaviour that the requirement does not itself change.
+- The requirement conflicts with another requirement, or with a test that carries another requirement's marker, and `## Changes` does not list `<that ID> → <ID>`.
+- The requirement conflicts with existing code or an unmarked existing test on behaviour that the requirement does not itself change.
 - A criterion cannot be tested at its layer here: the repo has no setup for that layer, or that layer cannot see the result.
 - The requirement has no acceptance criteria.
 - A `depends_on` requirement is not in this release and its behaviour is not in the code. Do not build it.
@@ -105,7 +109,7 @@ When you stop:
 - Add behaviour, options or text that no requirement states.
 - Treat a `manual` criterion as checked. Only a person checks it.
 - Put a marker anywhere but on a test that checks that criterion.
-- Skip, weaken or delete a test to make the suite pass. Change an existing test only where it asserts the old behaviour that this requirement replaces (step 3.7).
+- Skip, weaken or delete a test to make the suite pass. Change an existing test only as step 3.7 allows.
 - Call a requirement implemented while its tests fail or trace shows `missing` for it.
 - Write the stop report into an inbox yourself. The user takes it to `req-write`.
 - Edit the kit's files (`tools/req.*`, `tools/reqlib/**`) or the code repo's CI to make a check pass.
