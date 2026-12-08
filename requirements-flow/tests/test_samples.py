@@ -9,6 +9,7 @@ import helpers  # noqa: F401  (sets up sys.path)
 from helpers import TOOLS, make_repo
 from reqlib.model import load_requirements
 from reqlib.refine import list_value, load_refines
+from reqlib.votes import option_answers
 from test_cli import run_req
 
 SAMPLES = Path(__file__).resolve().parent / "samples"
@@ -79,6 +80,10 @@ class SampleTest(unittest.TestCase):
         self.assertEqual(team.fields["decision"], "vote: CONFLICT-charge-currency")
         self.assertEqual(len(list_value(team.fields["audience"])), 3)
         self.assertEqual(team.fields["reqs"], ["REQ-checkout-charge-currency"])  # the vote resolves into a requirement
+        # chosen options are suggestions, and the vote options are the distinct answers (req-decide step 3)
+        self.assertEqual({a.source for a in team.answers}, {"suggestion"})
+        folder = SAMPLES / "shop" / "decisions" / "CONFLICT-charge-currency"
+        self.assertEqual(sorted(option_answers(folder).values()), sorted({a.norm for a in team.answers}))
 
         leaves = [n for n in tree.nodes if n.fields.get("reqs")]
         self.assertEqual(sorted(i for n in leaves for i in list_value(n.fields["reqs"])),

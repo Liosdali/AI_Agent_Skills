@@ -118,8 +118,8 @@ audience: [ayse, mehmet, zeynep]
 policy: all
 deadline: 2026-12-15
 decision: vote: CONFLICT-charge-currency
-answer: Charge in EUR
+answer: EUR
 reqs: [REQ-checkout-charge-currency]
-- ayse: EUR (source: user)
-- mehmet: USD (source: user)
-- zeynep: EUR (source: user)
+- ayse: EUR (source: suggestion)
+- mehmet: USD (source: suggestion)
+- zeynep: EUR (source: suggestion)
