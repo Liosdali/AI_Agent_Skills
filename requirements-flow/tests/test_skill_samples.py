@@ -13,6 +13,7 @@ from reqlib.checks import check_requirements
 from reqlib.model import load_glossary, load_requirements, load_smells, load_team, parse_frontmatter
 from reqlib.refine import check_refines, load_refines, node_status
 from reqlib.report import parse_report
+from reqlib.trace import MARKER
 from reqlib.votes import _options, option_answers, options_frontmatter, parse_vote, validate_vote
 
 SKILLS = Path(__file__).resolve().parent.parent / "skills"
@@ -94,6 +95,14 @@ class SkillSampleTest(unittest.TestCase):
         new = next(q for q in reqs if q.supersedes)
         self.assertEqual(new.refine, "RF-pay-button-colour#N2")
         self.assertEqual(next(q for q in reqs if q.id == new.supersedes).status, "superseded")
+
+    def test_req_implement_marker_examples_match_trace(self):
+        text = (SKILLS / "req-implement" / "SKILL.md").read_text(encoding="utf-8")
+        block = next(b for b in re.findall(r"```text\n(.*?)```", text, re.S) if "#AC1" in b)
+        lines = block.strip().splitlines()
+        self.assertEqual(len(lines), 3)
+        for line in lines:
+            self.assertEqual(MARKER.findall(line), ["REQ-example-refund#AC1"], line)
 
 
 if __name__ == "__main__":

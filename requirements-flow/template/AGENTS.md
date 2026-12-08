@@ -56,7 +56,7 @@ Requirements root: `.`
 | 5 | Compare (`req-compare`): agent compares the PR's requirements with `main` and open PRs; writes `<req-root>/reports/<branch>.md` | Agent, CI verifies | Report present and fresh |
 | 6 | Settle + approve (`req-decide`): every finding gets a decision | People, script gates | All findings decided, one teammate approves the PR |
 | 7 | Compile + baseline (`req-compile`): `<req-root>/releases/<release>.md`, then tag `req/<release>` | Script | Compile passes |
-| 8 | Implement (`req-implement`) | Claude Code | `trace` shows every non-manual AC covered; the code repo's tests pass |
+| 8 | Implement (`req-implement`): requirements in release order; tests first, each with the marker `<ID>#AC<n>` in its name or a comment next to it; an open point stops the work and goes back to `req-write` as a change; requirement files stay unchanged | Claude Code | `trace` shows every non-manual AC covered; the code repo's tests pass |
 | 9 | Verify (`req-verify`) | Agent + script, person confirms | Report has no drift; status set to `done` for aligned requirements |
 | ↺ | Change: a baselined requirement changes only through a new requirement with `supersedes:`; the old one becomes `superseded`; restart at stage 4 | Agent + people | New release file lists the change |
 

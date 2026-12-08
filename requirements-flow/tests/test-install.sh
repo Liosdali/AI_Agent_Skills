@@ -114,6 +114,7 @@ expect_file .agents/skills/req-write/refine-format.md "req-write support file co
 expect_file .agents/skills/req-write/questions/product.md "req-write question banks copied"
 expect_file .agents/skills/req-compare/req-reviewer.md "reviewer copied next to req-compare"
 expect_file .agents/skills/req-decide/SKILL.md "req-decide skill copied"
+expect_file .agents/skills/req-implement/SKILL.md "req-implement skill copied"
 if [ -e "$P/.agents/skills/install" ]; then bad "install skill is not copied"; else ok "install skill is not copied"; fi
 new_repo keepskill
 mkdir -p "$P/.agents/skills/req-write"

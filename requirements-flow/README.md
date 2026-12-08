@@ -15,7 +15,7 @@ People write and decide. AI agents draft, check and compare. Scripts gate: the s
 | 5 | Compare (`req-compare`): writes `reports/<branch>.md` | Agent, CI verifies | Report present and fresh |
 | 6 | Settle + approve (`req-decide`) | People, script gates | All findings decided, one teammate approves the PR |
 | 7 | Compile + baseline (`req-compile`): `releases/<release>.md`, tag `req/<release>` | Script | Compile passes |
-| 8 | Implement (`req-implement`) | Claude Code | `trace` shows every non-manual AC covered; the code repo's tests pass |
+| 8 | Implement (`req-implement`): in release order, tests first, each marked `<ID>#AC<n>`; an open point stops the work and goes back to `req-write` | Claude Code | `trace` shows every non-manual AC covered; the code repo's tests pass |
 | 9 | Verify (`req-verify`) | Agent + script, person confirms | Report has no drift; status `done` for aligned requirements |
 | ↺ | Change: a baselined requirement changes only through a new requirement with `supersedes:` | Agent + people | New release file lists the change |
 
@@ -31,7 +31,7 @@ prompt or inbox file
   -> req-implement -> trace + req-verify
 ```
 
-`req-implement`, `req-verify` and `trace` (stages 8 and 9) are not in this release yet.
+`req-verify` (stage 9) is not in this release yet.
 
 ### Refine files
 
@@ -153,7 +153,7 @@ requirements-flow/
 ├─ README.md        # This guide
 ├─ install.sh       # Install script
 ├─ agents/          # Read-only reviewer used by req-compare (adapted from earendil-works/pi, MIT)
-├─ skills/          # install, req-write, req-check, req-compare, req-decide, req-compile
+├─ skills/          # install, req-write, req-check, req-compare, req-decide, req-compile, req-implement
 ├─ template/        # Files copied into the repository
 └─ tests/           # Kit tests
 ```
