@@ -30,7 +30,7 @@ The release file is your only specification. Build what it states, with its exac
    - `## Changes`: `<old ID> → <new ID>`. The new requirement replaces the behaviour of the old one.
    - `## Decisions` and `## Revisit`: records for the team. They add no work.
 3. Run the code repo's tests once before you change anything. If they cannot run at all (the build fails, a tool is missing), stop and ask the user before you write anything. Note each test that already fails, except tests that carry a marker of this release: those are this release's own work (step 2.4). Do not fix the noted tests; report them.
-4. Run the trace command for the whole release once. It exits 1 while criteria are missing; that is expected now. Tests that already carry this release's markers are this release's own work, for example from an earlier session. For each requirement with such tests, run them and check that each one tests its criterion. If every non-manual criterion is covered and its tests pass, go on to the next requirement. Otherwise the requirement is not done: do step 3 for it, and keep the marked tests that check their criterion. A drift entry from a `req-verify` report, which the person chose to fix in code, reopens step 3 for its requirement even when its marked tests pass. For a release-level entry, remove the code that no requirement states.
+4. Run the trace command for the whole release once. It exits 1 while criteria are missing; that is expected now. Tests that already carry this release's markers are this release's own work, for example from an earlier session. For each requirement with such tests, run them and check that each one tests its criterion. If every non-manual criterion is covered and its tests pass, go on to the next requirement. Otherwise the requirement is not done: do step 3 for it, and keep the marked tests that check their criterion. A drift entry from a `req-verify` report, which the person chose to fix in code, reopens step 3 for its requirement even when its marked tests pass. For a release-level entry, remove the code that no requirement states. This never applies to tests: for a test the entry names as changed or weakened, restore its old assertion.
 
 ### 3. One requirement at a time
 
@@ -44,7 +44,7 @@ Take the requirements in the order of `## Requirements`. Finish one before you s
    - Put the marker `<ID>#AC<n>` in the test name or in a comment on the line above the test. Copy the ID from the `###` heading. Many languages do not allow `-` or `#` in a function name; use a comment there.
    - Use the exact values of the criterion: amounts with currency, limits, colour codes and quoted UI text, character for character.
    - Make the test check the criterion's Given, When and Then. A marker on a test that does not check its criterion is a false trace.
-5. Run the new tests. Each must fail because the behaviour is missing. If one passes before you change code, check that it tests the criterion. If it does, the code already has this behaviour; say so in the result.
+5. Run the new tests. Each must fail because the behaviour is missing. If one passes before you change code, check that it tests the criterion. If it does, the code already has this behaviour; say so in the result. For a requirement that a drift entry reopened, first write a test that fails on the drift the entry names, for example a value the statement covers when the code is hard-coded to the test's values. A marked test that already passes does not close a drift.
 6. Implement the smallest change that makes the tests pass and does what the statement says. Use the release file's exact values in the code too. Add nothing that no requirement states: no extra option, field, message, screen or setting.
 7. Existing tests are tests that this release's work did not write. Tests that carry this release's markers (step 2.4) are your own work; you may fix them so that each checks its own criterion. Change an existing test only in these cases:
    - It carries no requirement marker and asserts the exact old behaviour that this requirement's statement or a criterion replaces: the same element, the old value. Example: a test that checks the old button colour.
@@ -109,7 +109,7 @@ When you stop:
 - Add behaviour, options or text that no requirement states.
 - Treat a `manual` criterion as checked. Only a person checks it.
 - Put a marker anywhere but on a test that checks that criterion.
-- Skip, weaken or delete a test to make the suite pass. Change an existing test only as step 3.7 allows.
+- Skip, weaken or delete a test to make the suite pass. Change an existing test only as step 3.7 allows, or restore one as step 2.4 says.
 - Call a requirement implemented while its tests fail or trace shows `missing` for it.
 - Write the stop report into an inbox yourself. The user takes it to `req-write`.
 - Edit the kit's files (`tools/req.*`, `tools/reqlib/**`) or the code repo's CI to make a check pass.

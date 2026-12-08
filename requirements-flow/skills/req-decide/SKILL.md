@@ -12,7 +12,7 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
 
 ## Steps
 
-1. Read the report in `<req-root>/reports/` and find the findings without a `decision:`. A conflict in a refine team node has no report finding: it starts from the node (step 3), and `decision: vote: CONFLICT-<slug>` goes on that node in the refine file. Each finding has a `path:`; if in doubt, run `sh tools/req.sh path <ID...>` again.
+1. Read this branch's comparison report, `<req-root>/reports/<branch with / replaced by ->.md`, and find the findings without a `decision:`. Other files in `reports/` are not this PR's report. A conflict in a refine team node has no report finding: it starts from the node (step 3), and `decision: vote: CONFLICT-<slug>` goes on that node in the refine file. Each finding has a `path:`; if in doubt, run `sh tools/req.sh path <ID...>` again.
 2. Light findings: explain the four choices to the PR author (`merge`, `cancel`, `depend`, `accepted-difference`) with the consequence of each. Write the choice the author names into `decision:`. Do not choose for them. Any teammate can move a light finding to the full path: write its `options.md` (step 3), then set `decision: vote: CONFLICT-<slug>`.
 3. Full findings: write `<req-root>/decisions/CONFLICT-<slug>/options.md` with options A, B, ... Each option lists facts only (affected requirements, quality issues). No scores, no recommendation. Use exactly this shape; `tally --start` reads the frontmatter and each section's `affects:` line, and the brackets are required:
 

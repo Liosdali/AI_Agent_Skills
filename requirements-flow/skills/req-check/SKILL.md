@@ -19,7 +19,7 @@ Run all commands from the repo root. Read the `Requirements root:` line in `AGEN
    - Singular: one behaviour in one sentence, no "and" joining two shall-clauses?
    - Unambiguous: no vague words, terms match `<req-root>/glossary.md`?
    - Verifiable: can the acceptance criteria be tested as written?
-   - Leaf: is it a leaf? Could two developers implement it very differently? If yes, it needs more questions or a split.
+   - Leaf: is it a leaf? Could two developers implement it very differently? If yes, it needs more questions or a split. Once its refine file is closed, that goes through `req-write` as a `change` with `supersedes:`.
 3. Look for duplicates and contradictions within the same author's set. Cross-person comparison is `req-compare`, not this skill.
 4. List the unchecked open questions and the open refine nodes (in `<req-root>/refine/`), grouped by owner. Show a node as `RF-<slug>#N<k> · <question>`. A node without an owner goes under "no owner".
    - A team node (it has `audience:`) is listed under each audience member who has not answered, but only while the policy is not met. Do not list a member who is in `closed_with_missing`. Show its policy and deadline, for example `RF-pay#N3 · Which payment methods? · quorum-2 · deadline 2026-12-12`.

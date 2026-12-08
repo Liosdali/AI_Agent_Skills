@@ -13,7 +13,7 @@
     {
       "name": "requirements-flow",
       "source": "./requirements-flow",
-      "description": "Team requirements: one format, comparison, equal-voice decisions and a compiled release file"
+      "description": "Turns any request into implementation-ready requirements through question trees and script checks, settles team conflicts with equal-voice votes, compiles a release, then implements and verifies it in code"
     }
   ]
 }

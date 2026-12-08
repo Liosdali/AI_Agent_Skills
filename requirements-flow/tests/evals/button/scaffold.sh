@@ -1,6 +1,14 @@
 #!/bin/sh
 # Requirements repo with an approved-then-live Pay now button requirement to change. Run with --scaffold.
 set -eu
+# It runs git init and commits everything in the current folder: only an empty folder or the eval's workspace.
+case "$(pwd)" in
+  *claude-eval-*) ;;
+  *) if [ -n "$(ls -A)" ]; then
+       echo "scaffold.sh: $(pwd) is not empty; run it in an empty folder (claude plugin eval does this)" >&2
+       exit 1
+     fi ;;
+esac
 HERE=$(cd "$(dirname "$0")" && pwd)
 PLUGIN=$(cd "$HERE/../../.." && pwd)
 S="$PLUGIN/tests/samples/button"

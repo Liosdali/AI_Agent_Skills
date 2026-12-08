@@ -70,7 +70,7 @@ Requirements root: `.`
   - `refine`: `RF-<slug>#N<k>`, the leaf node in `<req-root>/refine/<slug>.md` that this requirement came from. That node lists this ID in `reqs:`. `approved` and later need the refine file to be `closed`.
   - `screen`: optional, `<menu>/<screen>#<section>`, for example `checkout/payment#methods`.
 - Acceptance criteria: one line each, `- [AC<n>] Given ..., when ..., then ... (test: <layer>)`. Number from 1 in ascending order. The layer is `unit`, `integration`, `e2e` or `manual`; pick the lowest layer that proves the criterion. Write exact values as values: amounts with currency, limits, colour codes, quoted UI text.
-- Refine files are question trees written by `req-write`. Format: `skills/req-write/refine-format.md` in the plugin. Refine files are never deleted. A closed refine file is never edited; new work on it goes through a new refine file with `continues:`.
+- Refine files are question trees written by `req-write`. Format: `skills/req-write/refine-format.md` in the plugin, or `.agents/skills/req-write/refine-format.md` when the skills were copied for other agent tools. Refine files are never deleted. A closed refine file is never edited; new work on it goes through a new refine file with `continues:`.
 - Files are never deleted: set `cancelled` or `superseded`.
 - A requirement released in the latest `req/<X>` tag (not draft, `release` X or earlier) is frozen: only `status` and `review_by` may change.
 

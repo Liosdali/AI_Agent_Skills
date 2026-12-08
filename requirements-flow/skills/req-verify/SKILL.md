@@ -63,7 +63,7 @@ Put each requirement in one class. Drift comes before gap: a requirement with bo
 - **Gap:** evidence or behaviour is missing: a `missing` trace line, a false trace, a test at another layer, a test that step 3.2 does not count as passing or that cannot run here, behaviour of the statement that is not in the code, or `<ID>: no acceptance criteria`. A marked test that checks its criterion and fails because the behaviour is absent is a gap.
 
 Every drift has two exits. A person picks one; you do not.
-- **The code is wrong:** the user gives the drift entry to `req-implement`, which fixes the code to the release. For code that no requirement states, the fix is that `req-implement` removes it.
+- **The code is wrong:** the user gives the drift entry to `req-implement`, which fixes the code to the release. For code that no requirement states, the fix is that `req-implement` removes it. For an existing test that was changed, skipped or weakened without a reason, the fix is that `req-implement` restores its old assertion.
 - **The requirement is wrong and the code is right:** a request for `req-write`. A released requirement is frozen, so the request becomes a `change` of `<ID>`: a new requirement with `supersedes:`. Behaviour that no requirement states becomes a new requirement.
 
 A requirement is never edited to match the code. Each drift goes to Decisions needed. Its owner is the requirement's `author:`; for a release-level finding, ask the user who owns it.
@@ -106,7 +106,7 @@ release: <req-root>/releases/<X>.md · code: <code repo> at <commit> · uncommit
 
 - Release says: "<the Out of scope line>", or: no requirement of this release states it
 - Code does: <file:line in the diff and what it does>
-- Fix the code: `req-implement` removes it
+- Fix the code: `req-implement` removes it; for a changed or weakened test, `req-implement` restores its old assertion
 - Or change the requirements: "<a request for req-write: a new requirement that states it>"
 
 ## Gaps

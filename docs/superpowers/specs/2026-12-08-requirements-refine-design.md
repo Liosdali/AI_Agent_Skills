@@ -313,3 +313,7 @@ The build changed these points. This section wins over the text above.
 - In `trace`, a release requirement with no criteria counts as missing.
 - `compile` fails on a missing or invalid refine link.
 - The exit condition of stage 9 is "no drift or gap", not only "no drift".
+- A literal `audience: team` is an error. `req-write` expands "team" into the `team.md` handles when it writes the node, so the file always lists handles.
+- The check accepts only `prototype: refine/<slug>/<nid>.html` (this file's slug, this node's ID), and the file must exist with that exact case. It checks more than that a linked file exists.
+- `trace` takes `--id <REQ-id>` to trace one requirement; `req-implement` runs it after each requirement.
+- "Never write `source: user` for an option you offered" is a rule for the agent, not a script check: a person may type an option's text as their own answer.
