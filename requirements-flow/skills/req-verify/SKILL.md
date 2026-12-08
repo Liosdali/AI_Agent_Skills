@@ -33,13 +33,13 @@ Check the code against the release file. Trust no claim on its own: not an imple
 
 Take the requirements in the order of `## Requirements`. Do every check yourself. An implementer's result is a lead, not evidence.
 
-1. Read the statement, the criteria and the metadata line. Read the requirement's file in `<req-root>/reqs/` for its `author:`, who owns decisions on it.
+1. Read the statement, the criteria and the metadata line. Read the requirement's file in `<req-root>/reqs/` for its `author:`, who owns decisions on it. If that file now says `status: superseded` or `status: cancelled`, check nothing more for it. List it in the summary, with the ID whose `supersedes:` names it. It is not a gap and gets no `done`.
 2. For each criterion that is not `manual`, open every file its trace line lists and find the marker in it. A marked test is evidence only when all of these hold:
    - The marker is in the test's name or in a comment on the line above the test. A marker in production code, a helper or a document proves nothing.
    - The test sets up the Given, does the When and asserts the Then. A test that asserts nothing, only checks that no error occurs, or mocks the code under test does not check the criterion.
    - It uses the criterion's exact values: amounts with currency, limits, colour codes and quoted UI text, character for character.
    - It runs at the criterion's layer. Tell the layer from the test's folder and runner, as the repo's rules give them.
-   - It ran in step 2.2 and passed. If the output does not name it, run it alone. A skipped test, or one that no test command runs, is not evidence.
+   - It ran in step 2.2 and passed. If the output does not name it, run it alone. None of these counts as passing: a skipped test, an expected failure (`xfail`), a `todo` or `fixme` test, a test that skips itself inside its body, or a test that no test command runs.
 
    Note each test as `file:line` with its result. A marker that fails one of the first three checks is a false trace: it does not mark a test of its criterion.
 3. Read the code that the tests reach. Find where the code does what the statement says, and note it as `file:line`. The statement must hold for every case it names, not only for the criterion's example values. Code that is hard-coded to the test's values does not meet the statement. For `type: constraint`, check that the code and the build files keep the limit.
@@ -47,23 +47,23 @@ Take the requirements in the order of `## Requirements`. Do every check yourself
 
 ### 4. Check the release as a whole
 
-1. `## Out of scope`: search the code for each item. An item that is built, even in part, is drift of the release.
-2. `## Changes`: for each `<old ID> → <new ID>`, search the code for `<old ID>#AC`. A test or code that still does the replaced behaviour is drift of the new requirement.
-3. With the diff from step 1.5:
+1. `## Changes`: for each `<old ID> → <new ID>`, search the code for `<old ID>#AC`. A test or code that still does the replaced behaviour is drift of the new requirement.
+2. Read the diff from step 1.5. It shows what this release changed; behaviour that existed before the release is not this release's drift. Without a diff, skip this step.
+   - `## Out of scope`: search the diff for each item. An item that is built, even in part, is drift of the release.
    - An existing test that the diff changes or deletes needs a reason in this release: it asserted old behaviour that a statement, a criterion or a `## Changes` entry replaces. Note its old and new assertion. A test changed for any other reason, skipped or weakened is drift.
    - Behaviour, options, fields, texts or settings that no requirement of the release states are drift of the release.
-4. List each failing test that carries no marker of this release in the summary.
+3. List each failing test that carries no marker of this release in the summary.
 
 ### 5. Classes
 
 Put each requirement in one class. Drift comes before gap: a requirement with both is drift, and its entry lists the gaps too.
 
-- **Aligned:** the statement holds in the code (`file:line`). Every criterion that is not `manual` has at least one marked test that passes every check of step 3.2. No marked test of the requirement fails, is skipped or is a false trace. Nothing in the code contradicts the requirement. Its `manual` criteria go to Manual checks.
+- **Aligned:** the statement holds in the code (`file:line`). Every criterion that is not `manual` has at least one marked test that passes every check of step 3.2. No marked test of the requirement fails, is a false trace or is one that step 3.2 does not count as passing. Nothing in the code contradicts the requirement. Its `manual` criteria go to Manual checks.
 - **Drift:** code for the requirement exists and does something other than the release says: another value, text, colour, order or limit, or only the example values. A marked test that checks its criterion and fails is drift when the code has the behaviour with other values. Release-level findings of section 4 are drift too.
-- **Gap:** evidence or behaviour is missing: a `missing` trace line, a false trace, a test at another layer, a skipped test or one that cannot run here, behaviour of the statement that is not in the code, or `<ID>: no acceptance criteria`. A marked test that checks its criterion and fails because the behaviour is absent is a gap.
+- **Gap:** evidence or behaviour is missing: a `missing` trace line, a false trace, a test at another layer, a test that step 3.2 does not count as passing or that cannot run here, behaviour of the statement that is not in the code, or `<ID>: no acceptance criteria`. A marked test that checks its criterion and fails because the behaviour is absent is a gap.
 
 Every drift has two exits. A person picks one; you do not.
-- **The code is wrong:** the code is fixed with `req-implement` for that requirement, with the drift entry as its input. Code that no requirement states is removed.
+- **The code is wrong:** the user gives the drift entry to `req-implement`, which fixes the code to the release. For code that no requirement states, the fix is that `req-implement` removes it.
 - **The requirement is wrong and the code is right:** a request for `req-write`. A released requirement is frozen, so the request becomes a `change` of `<ID>`: a new requirement with `supersedes:`. Behaviour that no requirement states becomes a new requirement.
 
 A requirement is never edited to match the code. Each drift goes to Decisions needed. Its owner is the requirement's `author:`; for a release-level finding, ask the user who owns it.
@@ -85,6 +85,7 @@ release: <req-root>/releases/<X>.md · code: <code repo> at <commit> · uncommit
 - Tests: `<test command>`: <n> passed, <n> failed, <n> skipped. Failing without a marker of this release: <tests or none>
 - Trace: <the last line of the trace output>
 - Diff: <start>..<commit>, or not checked: <why>
+- Superseded or cancelled since the release: <ID → the ID that supersedes it, ID cancelled, or none>
 
 ## Decisions needed
 
@@ -97,8 +98,16 @@ release: <req-root>/releases/<X>.md · code: <code repo> at <commit> · uncommit
 - Release says: "<the exact words from the release file>"
 - Code does: <file:line and what it does>
 - Tests: <file:line and result>
+- Gaps: <its gap lines, in the form used under Gaps, or none>
 - Fix the code: `req-implement` for <ID>
 - Or change the requirement: "<one or two sentences a person can give to req-write>"
+
+### release · <the Out of scope item, the changed test or the behaviour no requirement states>
+
+- Release says: "<the Out of scope line>", or: no requirement of this release states it
+- Code does: <file:line in the diff and what it does>
+- Fix the code: `req-implement` removes it
+- Or change the requirements: "<a request for req-write: a new requirement that states it>"
 
 ## Gaps
 
@@ -117,7 +126,7 @@ release: <req-root>/releases/<X>.md · code: <code repo> at <commit> · uncommit
 ```
 
 Where the report goes:
-- **One repo:** write it to `<req-root>/reports/verify-<X>.md`. Replace the file of an earlier run for the same release. Trace skips `<req-root>`, so the markers in the report never count as coverage. The team reviews the report in the PR.
+- **One repo:** write it to `<req-root>/reports/verify/<X>.md`. The subfolder keeps it apart from the comparison reports `reports/<branch>.md`, which the PR check reads. Replace the file of an earlier run for the same release. Trace skips `<req-root>`, so the markers in the report never count as coverage. The team reviews the report in the PR.
 - **Dedicated requirements repo:** print the report in the chat. Write no report file in either repo.
 
 ### 7. Propose `done`
@@ -125,7 +134,7 @@ Where the report goes:
 1. Propose `status: done` for each aligned requirement. If it has `manual` criteria, ask the user first whether a person checked each one; propose `done` only after they say yes.
 2. Never propose `done` for drift or a gap.
 3. Set `done` only for the requirements the user agrees to. Change only the `status:` line in `<req-root>/reqs/<area>/<ID>.md`. On a baselined requirement only `status` and `review_by` may change. With a dedicated requirements repo, the file is in that repo.
-4. Run `sh tools/req.sh check` in the requirements repo. The change goes through a PR like any requirement change; `req-compare` writes the report the PR check needs.
+4. Run `sh tools/req.sh check` in the requirements repo. The change goes through a PR like any requirement change. Commit it first, on a branch and with the user's agreement: `check --base` and `compare-hash` refuse to run while `<req-root>/reqs` has uncommitted changes. Then run `req-compare`; it writes the report the PR check needs.
 
 ## Do not
 

@@ -16,7 +16,7 @@ People write and decide. AI agents draft, check and compare. Scripts gate: the s
 | 6 | Settle + approve (`req-decide`) | People, script gates | All findings decided, one teammate approves the PR |
 | 7 | Compile + baseline (`req-compile`): `releases/<release>.md`, tag `req/<release>` | Script | Compile passes |
 | 8 | Implement (`req-implement`): in release order, tests first, each marked `<ID>#AC<n>`; an open point stops the work and goes back to `req-write` | Claude Code | `trace` shows every non-manual AC covered; the code repo's tests pass |
-| 9 | Verify (`req-verify`): runs the tests and `trace`, opens each marked test and the code behind it, classes each requirement aligned, drift or gap with `file:line` evidence; writes `reports/verify-<release>.md` (printed with a dedicated requirements repo); a drift is fixed in code or changed through `req-write`, never by editing the requirement | Agent + script, person confirms | Report has no drift or gap; status `done` for aligned requirements, set only with a person's agreement |
+| 9 | Verify (`req-verify`): runs the tests and `trace`, opens each marked test and the code behind it, classes each requirement aligned, drift or gap with `file:line` evidence; writes `reports/verify/<release>.md` (printed with a dedicated requirements repo); a drift is fixed in code or changed through `req-write`, never by editing the requirement | Agent + script, person confirms | Report has no drift or gap; status `done` for aligned requirements, set only with a person's agreement |
 | ↺ | Change: a baselined requirement changes only through a new requirement with `supersedes:` | Agent + people | New release file lists the change |
 
 ## The v2 flow

@@ -12,7 +12,7 @@ from helpers import base_files, make_repo, req_text
 from reqlib.checks import check_requirements
 from reqlib.model import load_glossary, load_requirements, load_smells, load_team, parse_frontmatter
 from reqlib.refine import check_refines, load_refines, node_status
-from reqlib.report import parse_report
+from reqlib.report import parse_report, report_name
 from reqlib.trace import MARKER
 from reqlib.votes import _options, option_answers, options_frontmatter, parse_vote, validate_vote
 
@@ -107,6 +107,8 @@ class SkillSampleTest(unittest.TestCase):
     def test_req_verify_report_shape_and_no_live_markers(self):
         text = (SKILLS / "req-verify" / "SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(MARKER.findall(text), [])  # a copy in .agents/skills of a code repo must not count as coverage
+        self.assertIn("`<req-root>/reports/verify/<X>.md`", text)
+        self.assertNotIn("/", report_name("verify/2026-S50"))  # no branch's comparison report lands in reports/verify/
         (report,) = samples("req-verify")
         self.assertEqual(re.findall(r"^## (.+)$", report, re.M),
                          ["Summary", "Decisions needed", "Drift", "Gaps", "Aligned", "Manual checks"])
