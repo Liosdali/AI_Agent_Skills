@@ -123,7 +123,7 @@ def list_items(section: str) -> List[str]:
 
 
 TEST_LAYERS = ("unit", "integration", "e2e", "manual")
-_AC_RE = re.compile(r"^\[AC(\d+)\]\s+(.+?)\s+\(test:\s*([^)]*?)\s*\)$")
+_AC_RE = re.compile(r"^\[AC([1-9]\d*)\]\s+(.+?)\s+\(test:\s*([^)]*?)\s*\)$")  # no AC0, no leading zero
 
 
 @dataclass
@@ -136,14 +136,16 @@ class AC:
 def parse_acs(section: str) -> Tuple[List[AC], List[str]]:
     acs: List[AC] = []
     problems: List[str] = []
-    for item in list_items(section):
+    for i, item in enumerate(list_items(section)):
         m = _AC_RE.match(item)
         if not m:
-            problems.append("acceptance criterion '%s' must look like '[AC<n>] <text> (test: %s)'"
-                            % (item, "|".join(TEST_LAYERS)))
+            problems.append("acceptance criterion '%s' must look like '[AC<n>] <text> (test: %s)', "
+                            "n from 1 without leading zeros" % (item, "|".join(TEST_LAYERS)))
         elif m.group(3) not in TEST_LAYERS:
             problems.append("acceptance criterion AC%s has unknown test layer '%s' (allowed: %s)"
                             % (m.group(1), m.group(3), ", ".join(TEST_LAYERS)))
+        elif i == 0 and m.group(1) != "1":
+            problems.append("acceptance criterion AC%s comes first; number from AC1" % m.group(1))
         elif acs and int(m.group(1)) <= acs[-1].n:
             problems.append("acceptance criterion AC%s is not in ascending order after AC%d"
                             % (m.group(1), acs[-1].n))

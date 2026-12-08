@@ -80,6 +80,15 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(parse_acs("- [AC1] a (test: unit)\n- [AC2] b (test: manual)")[0],
                          [AC(1, "a", "unit"), AC(2, "b", "manual")])
 
+    def test_ac_labels_number_from_1_without_leading_zero(self):
+        # trace looks markers up as <ID>#AC<n>, so AC01 or AC0 could never be covered
+        for bad in ("- [AC0] a (test: unit)", "- [AC01] a (test: unit)", "- [AC2] a (test: unit)"):
+            acs, problems = parse_acs(bad)
+            self.assertEqual((acs, len(problems)), ([], 1), bad)
+        acs, problems = parse_acs("- [AC1] a (test: unit)\n- [AC010] b (test: unit)")
+        self.assertEqual(([a.n for a in acs], len(problems)), ([1], 1))
+        self.assertEqual(parse_acs("- [AC1] a (test: unit)\n- [AC3] b (test: unit)")[1], [])  # gaps stay allowed
+
 
 if __name__ == "__main__":
     unittest.main()
