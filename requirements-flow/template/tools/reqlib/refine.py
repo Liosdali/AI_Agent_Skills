@@ -143,28 +143,39 @@ def _text(v) -> str:
     return ", ".join(v) if isinstance(v, list) else (v or "")
 
 
+def _got(node: Node, audience: List[str]) -> set:
+    return {a.handle for a in node.answers if a.handle in audience}
+
+
+def _closed_missing(node: Node, audience: List[str], got: set) -> bool:
+    """A valid closed_with_missing: the audience minus the answerers, and a deadline."""
+    missing = list_value(node.fields.get("closed_with_missing"))
+    return bool(missing) and set(missing) == set(audience) - got and bool(_text(node.fields.get("deadline")))
+
+
 def _policy_met(node: Node, audience: List[str], policy: str) -> bool:
-    got = {a.handle for a in node.answers if a.handle in audience}
+    got = _got(node, audience)
+    if _closed_missing(node, audience, got):
+        return True
     m = _QUORUM.match(policy)
     if policy == "first":
         return len(got) >= 1
     if m:
-        return len(got) >= int(m.group(1))
+        return 1 <= int(m.group(1)) <= len(set(audience)) and len(got) >= int(m.group(1))
     if policy == "all":
-        if got >= set(audience):
-            return True
-        missing = list_value(node.fields.get("closed_with_missing"))
-        return bool(missing) and set(missing) == set(audience) - got and bool(_text(node.fields.get("deadline")))
+        return got >= set(audience)
     return False
 
 
 def node_status(node: Node) -> str:
     """unanswered | waiting | agreed | disagreed, for a node with audience."""
-    if not node.answers:
+    audience = list_value(node.fields.get("audience"))
+    got = _got(node, audience)
+    if not got:
         return "unanswered"
-    if not _policy_met(node, list_value(node.fields.get("audience")), _text(node.fields.get("policy"))):
+    if not _policy_met(node, audience, _text(node.fields.get("policy"))):
         return "waiting"
-    return "agreed" if len({a.text.strip() for a in node.answers}) == 1 else "disagreed"
+    return "agreed" if len({a.text.strip() for a in node.answers if a.handle in got}) == 1 else "disagreed"
 
 
 def _valid_date(v: str) -> bool:
@@ -177,7 +188,9 @@ def _valid_date(v: str) -> bool:
     return True
 
 
-def _check_team_node(r: Refine, n: Node, handles: set, repo: Path, req_root: str, nerr) -> None:
+def _check_team_node(n: Node, handles: set, repo: Path, req_root: str, nerr) -> Tuple[bool, bool]:
+    """Check a node with audience. Returns (settled, nobody_answered): settled means answer: is set or
+    the whole audience is closed_with_missing."""
     f = n.fields
     audience = [a.strip() for a in list_value(f.get("audience"))]
     policy = _text(f.get("policy"))
@@ -185,6 +198,8 @@ def _check_team_node(r: Refine, n: Node, handles: set, repo: Path, req_root: str
         nerr("audience 'team' is not allowed; write the handles (team is expanded when the node is written)")
     if not audience:
         nerr("audience must list at least one handle from team.md")
+    if len(set(audience)) != len(audience):
+        nerr("audience lists a handle more than once")
     for h in audience:
         if h != "team" and h not in handles:
             nerr("audience '%s' is not in team.md" % h)
@@ -195,7 +210,7 @@ def _check_team_node(r: Refine, n: Node, handles: set, repo: Path, req_root: str
         nerr("policy is required with audience")
     else:
         m = _QUORUM.match(policy)
-        if policy not in ("first", "all") and not (m and 1 <= int(m.group(1)) <= len(audience)):
+        if policy not in ("first", "all") and not (m and 1 <= int(m.group(1)) <= len(set(audience))):
             nerr("policy '%s' must be first, quorum-<n> with 1 <= n <= audience size, or all" % policy)
     deadline = _text(f.get("deadline"))
     if not deadline:
@@ -214,48 +229,52 @@ def _check_team_node(r: Refine, n: Node, handles: set, repo: Path, req_root: str
             for v in split_list(a.text):
                 if v.strip() not in options:
                     nerr("source is suggestion but answer '%s' from %s is not in options" % (v, a.handle))
-    if "closed_with_missing" in f:
-        if policy != "all":
-            nerr("closed_with_missing is used only with policy all")
-        else:
-            answered = {a.handle for a in n.answers}
-            want = set(audience) - answered
-            if set(list_value(f.get("closed_with_missing"))) != want:
-                nerr("closed_with_missing must be exactly the audience members who did not answer: %s"
-                     % (", ".join(sorted(want)) or "none"))
+    got = _got(n, audience)
+    if "closed_with_missing" in f and not _closed_missing(n, audience, got):
+        want = set(audience) - got
+        nerr("closed_with_missing must be exactly the audience members who did not answer: %s (and deadline set)"
+             % (", ".join(sorted(want)) or "none"))
+    decision = _text(f.get("decision"))
+    if decision and not _VOTE.match(decision):
+        nerr("decision '%s' must look like vote: CONFLICT-<slug>" % decision)
     answer = _text(f.get("answer"))
+    if not got and policy and _policy_met(n, audience, policy):
+        if answer:
+            nerr("answer is not allowed when nobody answered; cut the branch with out_of_scope or no_requirement")
+        return True, True
     if not answer:
-        return
+        return False, False
     if not policy or not _policy_met(n, audience, policy):
         nerr("answer is set but the policy is not met (node is %s)" % node_status(n))
-        return
-    texts = sorted({a.text.strip() for a in n.answers})
+        return True, False
+    texts = sorted({a.text.strip() for a in n.answers if a.handle in got})
     if len(texts) == 1:
         if answer.strip() != texts[0]:
             nerr("answer '%s' must equal the agreed answer '%s'" % (answer, texts[0]))
-        return
+        return True, False
     m = _VOTE.match(_text(f.get("decision")))
     if not m:
         nerr("answers differ; the node needs decision: vote: CONFLICT-<slug>")
-        return
+        return True, False
     conflict = m.group(1)
     try:
         res = read_result(repo, req_root, conflict)
         if res is None:
             nerr("%s has no result yet" % conflict)
-            return
+            return True, False
         if res.get("status") != "decided":
             nerr("%s is not decided (status %s)" % (conflict, res.get("status")))
-            return
+            return True, False
         winner = str(res.get("winner", ""))
         text = option_answers(Path(repo) / _join(req_root, "decisions", conflict)).get(winner)
     except (ParseError, ValueError) as e:
         nerr("%s cannot be read: %s" % (conflict, e))
-        return
+        return True, False
     if text is None:
         nerr("winner %s of %s has no answer: line in options.md" % (winner, conflict))
     elif answer.strip() != text:
         nerr("answer '%s' must equal the answer of winner %s of %s: '%s'" % (answer, winner, conflict, text))
+    return True, False
 
 
 def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Member],
@@ -310,11 +329,16 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                 nerr("question is missing")
             answered = bool(_text(f.get("answer")))
             audience = "audience" in f
+            settled, nobody = answered, False
             if audience:
-                _check_team_node(r, n, handles, repo, req_root, nerr)
-            if not answered:
+                settled, nobody = _check_team_node(n, handles, repo, req_root, nerr)
+            else:
+                for k in ("policy", "deadline", "closed_with_missing", "decision"):
+                    if k in f:
+                        nerr("%s is used only with audience" % k)
+            if not settled:
                 unanswered.append(n.nid)
-            if not answered and not audience and _text(f.get("owner")) not in handles:
+            if not settled and not audience and _text(f.get("owner")) not in handles:
                 nerr("unanswered node needs owner: <handle from team.md>")
             if answered and not audience:
                 src = _text(f.get("source"))
@@ -322,9 +346,11 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                     nerr("answered node needs source: suggestion or user")
                 if _text(f.get("by")) not in handles:
                     nerr("answered node needs by: <handle from team.md>")
-                if not any(list_value(f.get(k)) for k in ("children", "reqs", "out_of_scope")) \
-                        and not _text(f.get("no_requirement")):
-                    nerr("answered node needs children, reqs, out_of_scope or no_requirement")
+            if settled:
+                keys = ("out_of_scope",) if nobody else ("children", "reqs", "out_of_scope")
+                if not any(list_value(f.get(k)) for k in keys) and not _text(f.get("no_requirement")):
+                    nerr("%s node needs %s or no_requirement" % (
+                        "closed-with-nobody" if nobody else "answered", ", ".join(keys)))
             options = [o.strip() for o in list_value(f.get("options"))]
             for v in list_value(f.get("recommended")):
                 if v.strip() not in options:

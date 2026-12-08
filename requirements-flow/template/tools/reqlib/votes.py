@@ -150,7 +150,8 @@ def option_answers(folder: Path) -> Dict[str, str]:
     for option, sec in parse_sections(body).items():
         for line in sec.split("\n"):
             if line.startswith("answer:"):
-                out[option] = line[len("answer:"):].strip()
+                v = _value(line[len("answer:"):])
+                out[option] = ", ".join(v) if isinstance(v, list) else v
                 break
     return out
 

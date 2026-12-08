@@ -215,7 +215,7 @@ class RefineChecks(unittest.TestCase):
 
 
 def team_node(audience="[ayse, mehmet]", policy="first", deadline="2026-12-20", answer=None, answers=(),
-              extra="", options="[a, b]"):
+              extra="", options="[a, b]", reqs=True):
     lines = ["## N1 \u00b7 A", "question: q?", "options: " + options]
     if audience is not None:
         lines.append("audience: " + audience)
@@ -227,7 +227,8 @@ def team_node(audience="[ayse, mehmet]", policy="first", deadline="2026-12-20", 
         lines.append("answer: " + answer)
     if extra:
         lines.append(extra)
-    lines.append("reqs: [REQ-pay-refund-limit]")
+    if reqs:
+        lines.append("reqs: [REQ-pay-refund-limit]")
     lines += ["- %s: %s (source: %s)" % (h, t, s) for h, t, s in answers]
     return "\n".join(lines) + "\n"
 
@@ -235,7 +236,8 @@ def team_node(audience="[ayse, mehmet]", policy="first", deadline="2026-12-20", 
 def team_issues(node, extra_files=None, status="open"):
     f = {"refine/pay.md": tree(node, status)}
     f.update(extra_files or {})
-    return issues(f)
+    # the base requirement points at N1; nodes written without reqs: legitimately leave it dangling
+    return [m for m in issues(f) if "does not list REQ-pay-refund-limit" not in m]
 
 
 class TeamNodes(unittest.TestCase):
@@ -298,8 +300,61 @@ class TeamNodes(unittest.TestCase):
             m = team_issues(team_node(policy="all", answers=[a], answer="a",
                                       extra="closed_with_missing: " + wrong))
             self.assertTrue(has(m, "closed_with_missing"), (wrong, m))
-        m = team_issues(team_node(policy="first", answers=[a], extra="closed_with_missing: [mehmet]"))
-        self.assertTrue(has(m, "only with policy all"), m)
+        # any policy may close with fewer answers after the deadline
+        for pol in ("first", "quorum-2", "all"):
+            self.assertEqual(team_issues(team_node(policy=pol, answers=[a], answer="a",
+                                                   extra="closed_with_missing: [mehmet]")), [], pol)
+        m = team_issues(team_node(policy="all", answers=[a], answer="a", deadline=None,
+                                  extra="closed_with_missing: [mehmet]"))
+        self.assertTrue(has(m, "deadline"), m)
+
+    def test_nobody_answered(self):
+        def node(more="", **kw):
+            return team_node(policy="first", reqs=False,
+                             extra="closed_with_missing: [ayse, mehmet]\n" + more, **kw)
+
+        self.assertEqual(team_issues(node(more="out_of_scope: [a]")), [])
+        self.assertEqual(team_issues(node(more="no_requirement: nobody needs it")), [])
+        m = team_issues(node())
+        self.assertTrue(has(m, "needs out_of_scope or no_requirement"), m)
+        m = team_issues(node(more="out_of_scope: [a]", answer="a"))
+        self.assertTrue(has(m, "answer is not allowed when nobody answered"), m)
+        self.assertEqual(team_issues(node(more="out_of_scope: [a]"), status="closed"), [])
+
+    def test_answered_team_node_needs_resolution(self):
+        a = [("ayse", "a", "user")]
+        m = team_issues(team_node(answers=a, answer="a", reqs=False))
+        self.assertTrue(has(m, "answered node needs"), m)
+        self.assertEqual(team_issues(team_node(answers=a, answer="a", reqs=False, extra="no_requirement: x")), [])
+        m = team_issues(team_node(answers=a, reqs=False), status="closed")
+        self.assertTrue(has(m, "N1 is not answered"), m)
+        self.assertEqual(team_issues(team_node(answers=a, answer="a"), status="closed"), [])
+
+    def test_small_rules(self):
+        m = team_issues(team_node(audience="[ayse, ayse]"))
+        self.assertTrue(has(m, "more than once"), m)
+        m = team_issues(team_node(policy="quorum-0", answers=[("ayse", "a", "user")], answer="a"))
+        self.assertTrue(has(m, "policy 'quorum-0'") and not has(m, "answers differ"), m)
+        m = team_issues(team_node(answers=[("ayse", "a", "user"), ("zeynep", "b", "user")], answer="a"))
+        self.assertTrue(has(m, "zeynep is not in the audience") and not has(m, "answers differ"), m)
+        for key in ("policy: first", "deadline: 2026-12-20", "closed_with_missing: [a]", "decision: merge"):
+            m = issues({"refine/pay.md": tree(OK_NODE.replace("by: ayse\n", "by: ayse\n" + key + "\n"))})
+            self.assertTrue(has(m, "used only with audience"), (key, m))
+        m = team_issues(team_node(extra="decision: merge"))
+        self.assertTrue(has(m, "decision 'merge' must look like"), m)
+
+    def test_node_status(self):
+        from reqlib.refine import node_status
+        r = parse_refine("refine/pay.md", tree(team_node(
+            audience="[ayse, mehmet]", policy="all", answers=[("ayse", "a", "user")])))
+        n = r.node("N1")
+        self.assertEqual(node_status(n), "waiting")
+        n.answers.append(Answer("mehmet", "a", "user"))
+        self.assertEqual(node_status(n), "agreed")
+        n.answers[1] = Answer("mehmet", "b", "user")
+        self.assertEqual(node_status(n), "disagreed")
+        n.answers[:] = []
+        self.assertEqual(node_status(n), "unanswered")
 
     def test_agreed_answer_must_match(self):
         two = [("ayse", "a, b", "user"), ("mehmet", " a, b ", "user")]
@@ -338,6 +393,15 @@ class TeamNodes(unittest.TestCase):
         self.assertTrue(has(m, "no result"), m)
         m = team_issues(node("b"))
         self.assertTrue(has(m, "CONFLICT-x"), m)
+        noans = opts.replace("answer: b", "note: none")
+        m = team_issues(node("b"), {**files(), "decisions/CONFLICT-x/options.md": noans})
+        self.assertTrue(has(m, "winner B of CONFLICT-x has no answer"), m)
+        only = files()
+        del only["decisions/CONFLICT-x/options.md"]
+        m = team_issues(node("b"), {"decisions/CONFLICT-x/result.md": res("decided", "B")})
+        self.assertTrue(has(m, "cannot be read"), m)
+        quoted = opts.replace("answer: b", 'answer: "#1A73E8"  # note')
+        self.assertEqual(team_issues(node("#1A73E8"), {**files(), "decisions/CONFLICT-x/options.md": quoted}), [])
         m = team_issues(node("b").replace("CONFLICT-x", "nonsense"))
         self.assertTrue(has(m, "decision"), m)
 
