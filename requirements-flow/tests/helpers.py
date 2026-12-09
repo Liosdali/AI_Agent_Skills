@@ -35,13 +35,16 @@ def req_text(**kw) -> str:
     if "questions" in f:
         f["open"] = f["questions"]
     crit = f["criteria"] if "criteria" in f else "- " + f["criterion"]
-    extra = "".join(f"{k}: {f[k]}\n" for k in ("release", "depends_on", "supersedes") if k in f)
+    extra = "".join(f"{k}: {f[k]}\n" for k in ("release", "depends_on", "supersedes", "review_by") if k in f)
     v2 = "".join(f"{k}: {f[k]}\n" for k in ("size", "screen", "refine") if f.get(k) is not None)
+    # optional sections: written only when the caller names them (an empty value gives an empty section)
+    more = "".join(f"\n## {title}\n{f[k]}\n" for k, title in (("rationale", "Rationale"), ("assumptions", "Assumptions"))
+                   if k in f)
     return (
         f"---\nid: {f['id']}\ntitle: {f['title']}\narea: {f['area']}\ntype: {f['type']}\n"
         f"status: {f['status']}\nauthor: {f['author']}\nsource: {f['source']}\n{v2}{extra}---\n"
         f"## Statement\n{f['statement']}\n\n## Acceptance criteria\n{crit}\n\n"
-        f"## Open questions\n{f['open']}\n"
+        f"## Open questions\n{f['open']}\n{more}"
     )
 
 

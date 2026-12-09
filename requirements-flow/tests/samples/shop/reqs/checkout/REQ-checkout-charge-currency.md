@@ -18,11 +18,10 @@ review_by:
 The system shall charge every card payment in EUR.
 
 ## Rationale
+The team voted on the charge currency (CONFLICT-charge-currency); one currency keeps prices and charges equal.
 
 ## Acceptance criteria
 - [AC1] Given an order of 19.99 EUR, when the user pays by card, then the charge is created for 19.99 EUR. (test: integration)
 - [AC2] Given a created charge, when the order is read, then its currency is EUR. (test: integration)
-
-## Open questions
 
 ## Assumptions

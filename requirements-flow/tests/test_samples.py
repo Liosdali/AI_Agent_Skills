@@ -1,4 +1,5 @@
-"""The worked samples under tests/samples are what a team gets after req-write: they must pass the real check."""
+"""The worked samples under tests/samples are what a team gets after req-write and req-check (the review is done
+and the trees are closed): they must pass the real check."""
 from __future__ import annotations
 
 import shutil

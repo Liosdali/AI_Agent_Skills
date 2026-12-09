@@ -7,8 +7,8 @@ from datetime import date
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from .model import (Issue, Member, ParseError, Requirement, _join, _value, parse_frontmatter,  # noqa: F401
-                    read_text, split_list)
+from .model import (Issue, Member, ParseError, Requirement, _join, _value, list_items,  # noqa: F401
+                    parse_frontmatter, read_text, split_list)
 from .votes import option_answers, read_result
 
 
@@ -20,6 +20,7 @@ NODE_KEYS = {"question", "options", "recommended", "answer", "source", "by", "ow
              "children", "reqs", "out_of_scope", "no_requirement",
              "audience", "policy", "deadline", "closed_with_missing", "decision", "prototype"}
 _APPROVED = ("approved", "in-progress", "done")
+SOURCES = ("suggestion", "user", "assumption")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 REFINE_REF = re.compile(r"^(RF-%s)#(N\d+)$" % SLUG.pattern)
 _VOTE = re.compile(r"^vote:\s*(CONFLICT-%s)$" % SLUG.pattern)
@@ -303,6 +304,19 @@ def _check_team_node(n: Node, handles: set, repo: Path, req_root: str, nerr) -> 
     return True, False
 
 
+def assumption_nodes(refine: Refine, node: Optional[Node]) -> List[str]:
+    """IDs of the node and its ancestors that were answered with source: assumption, root first."""
+    out: List[str] = []
+    seen = set()
+    while node is not None and node.nid not in seen:
+        seen.add(node.nid)
+        if _text(node.fields.get("source")) == "assumption":
+            out.append(node.nid)
+        parent = _text(node.fields.get("parent"))
+        node = refine.node(parent) if parent else None
+    return out[::-1]
+
+
 def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Member],
                   repo: Path, req_root: str) -> List[Issue]:
     issues: List[Issue] = []
@@ -381,8 +395,8 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                 nerr("unanswered node needs owner: <handle from team.md>")
             if answered and not audience:
                 src = _text(f.get("source"))
-                if src not in ("suggestion", "user"):
-                    nerr("answered node needs source: suggestion or user")
+                if src not in SOURCES:
+                    nerr("answered node needs source: suggestion, user or assumption")
                 if _text(f.get("by")) not in handles:
                     nerr("answered node needs by: <handle from team.md>")
             if settled:
@@ -442,6 +456,10 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
             issues.append(Issue("error", q.path, "refine %s names no such node" % q.refine))
         elif q.id not in list_value(node.fields.get("reqs")):
             issues.append(Issue("error", q.path, "node %s does not list %s in reqs" % (q.refine, q.id)))
+        assumed = assumption_nodes(target, node)
+        if assumed and not list_items(q.sections.get("Assumptions", "")):
+            issues.append(Issue("error", q.path, "rests on an assumption (%s %s); list it under '## Assumptions'"
+                                % (target.id, ", ".join(assumed))))
         if q.status in _APPROVED and target.status != "closed":
             issues.append(Issue("error", q.path, "status %s needs %s to be closed" % (q.status, target.id)))
     return issues

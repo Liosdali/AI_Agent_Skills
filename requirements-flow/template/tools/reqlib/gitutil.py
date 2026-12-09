@@ -59,5 +59,42 @@ def last_commit_email(repo: Path, path: str) -> Optional[str]:
     return _text(git(repo, "log", "-1", "--format=%ae", "--", path)).strip() or None
 
 
+# A CI build often checks out a detached HEAD. REQ_BRANCH overrides; then the pull-request source branch of
+# GitHub Actions, Bitbucket Pipelines, GitLab CI and Jenkins multibranch builds.
+BRANCH_ENV = ("REQ_BRANCH", "GITHUB_HEAD_REF", "BITBUCKET_BRANCH", "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME",
+              "CHANGE_BRANCH")
+
+
 def current_branch(repo: Path) -> str:
-    return os.environ.get("GITHUB_HEAD_REF") or _text(git(repo, "rev-parse", "--abbrev-ref", "HEAD")).strip()
+    for name in BRANCH_ENV:
+        if os.environ.get(name):
+            return os.environ[name]
+    return _text(git(repo, "rev-parse", "--abbrev-ref", "HEAD")).strip()
+
+
+def merge_base(repo: Path, base: str) -> str:
+    return _text(git(repo, "merge-base", base, "HEAD")).strip()
+
+
+def worktree_changes(repo: Path, commit: str, prefix: str) -> List[str]:
+    """Paths under prefix whose working-tree file differs from commit or is new, committed or not."""
+    out = git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", commit, "--", prefix)
+    new = git(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", prefix)
+    return sorted({n for n in _text(out + new).split("\0") if n})
+
+
+def show(repo: Path, ref: str, path: str) -> Optional[bytes]:
+    """The file at a ref, or None when it does not exist there."""
+    try:
+        return git(repo, "show", "%s:%s" % (ref, path))
+    except GitError:
+        return None
+
+
+def remote_branches(repo: Path, base: str) -> List[Tuple[str, str]]:
+    """(name, short sha) of every remote-tracking branch that has commits the base does not have."""
+    fmt = "%(refname:short)%09%(objectname:short)%09%(symref)"
+    out = _text(git(repo, "for-each-ref", "--format=" + fmt, "--no-merged", base, "refs/remotes"))
+    rows = [line.split("\t") for line in out.splitlines() if line.strip()]
+    # a symbolic ref such as origin/HEAD only points at another branch
+    return sorted((r[0], r[1]) for r in rows if len(r) >= 2 and not (len(r) > 2 and r[2]) and r[0] != base)

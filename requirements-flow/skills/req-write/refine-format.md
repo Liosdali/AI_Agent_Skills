@@ -11,7 +11,7 @@ Path: `<req-root>/refine/<slug>.md`. The slug uses lowercase letters, digits and
 | `id` | `RF-<slug>`, equal to the file name |
 | `source` | The inbox item, relative to `<req-root>`: `inbox/<file>#L<n>` |
 | `author` | The handle in `team.md` of the person who made the request |
-| `status` | `open` until the tree is done; `closed` when every node is answered and resolved |
+| `status` | `open` while the tree is written and reviewed; `closed` when every node is answered and resolved and the review of its requirements is done (`req-check` closes it) |
 | `continues` | Optional. `RF-<slug>#N<k>`: the node of an older tree that cut this work |
 | `continues_item` | Required with `continues`. The cut item, exactly as it is written in that node's `out_of_scope:` |
 
@@ -29,11 +29,11 @@ No other frontmatter key is allowed.
 |---|---|---|
 | `question` | Always | One question, ending with `?` |
 | `options` | When you offer choices | A list of the offered answers, of any length |
-| `recommended` | With `options` | A list; every item must also be in `options` |
+| `recommended` | With `options`, except on a policy question | A list; every item must also be in `options` |
 | `owner` | Node without `audience:`, not answered | The `team.md` handle of the person who must answer |
 | `answer` | Node answered | The answer |
-| `source` | Node without `audience:`, answered | `suggestion` when the person chose offered options; `user` when they answered in their own words |
-| `by` | Node without `audience:`, answered | The `team.md` handle of the person who answered |
+| `source` | Node without `audience:`, answered | `suggestion` when the person chose offered options; `user` when they answered in their own words; `assumption` when nobody knows the answer and the person allowed the work to go on with an assumed value |
+| `by` | Node without `audience:`, answered | The `team.md` handle of the person who answered, or who allowed the assumption |
 | `parent` | Every node except the root | The node this one came from |
 | `children` | Answer opens new questions | A list of node IDs; each child has `parent:` set to this node |
 | `reqs` | Node is a leaf | A list of requirement IDs; each requirement has `refine: RF-<slug>#N<k>` naming this node |
@@ -47,6 +47,15 @@ No other frontmatter key is allowed.
 | `prototype` | UI branch with a wireframe | `refine/<slug>/<nid>.html`: this file's slug and this node's ID. The file must exist |
 
 Delete `owner:` when the node gets its answer.
+
+## Open points and assumptions
+
+An open point is a node without an answer. It has an `owner:`. A requirement file holds no open-question list.
+
+When nobody knows the answer, the person picks one of three exits:
+- Ask someone: the node stays open under that owner.
+- Cut it: the part goes to `out_of_scope:`.
+- Go on with an assumption: `answer:` holds the assumed value, `source: assumption`, and `by:` names the person who allowed it. Every requirement that comes from this node, or from a node below it, lists the assumption under `## Assumptions`. Such a requirement needs `review_by:` before it is approved, and the release file collects the assumptions in one section.
 
 ## Team nodes
 
@@ -77,12 +86,13 @@ Each broken rule is an error.
 - Every node has `question:`.
 - `prototype:` is `refine/<slug>/<nid>.html` for this file and node, and that file exists with exactly that case.
 - A node without `audience:` and without an answer has `owner:` with a `team.md` handle.
-- A node without `audience:` and with an answer has `source:` (`suggestion` or `user`), `by:` (a `team.md` handle) and at least one of `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`. A team node is checked by the team rule below; it takes no `owner`, `by` or node-level `source`.
+- A node without `audience:` and with an answer has `source:` (`suggestion`, `user` or `assumption`), `by:` (a `team.md` handle) and at least one of `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`. A team node is checked by the team rule below; it takes no `owner`, `by` or node-level `source`.
 - `recommended:` items are in `options:`. With `source: suggestion`, the answer parts are in `options:`.
 - `parent:` names an existing node, and the parent chain has no cycle. Each entry in `children:` exists and has `parent:` set to this node.
 - Each ID in `reqs:` exists, and that requirement's `refine:` names this file and node. Each requirement's `refine:` names an existing file and node that lists it in `reqs:`.
 - `status: closed` needs every node answered. A team node whose whole audience is in `closed_with_missing` counts as settled; it needs `out_of_scope:` or `no_requirement:`.
 - A requirement with status `approved`, `in-progress` or `done` needs its refine file `closed`.
+- A requirement whose leaf node, or a node above it, has `source: assumption` has at least one `- ` line under `## Assumptions`. With assumptions, `approved` needs `review_by:`.
 - `continues:` names an existing node, and `continues_item:` is in that node's `out_of_scope:`.
 - A team node: `audience` handles are in `team.md`, are not `team` and have no duplicates; `policy` and `deadline` are set; every answer line is from an audience member and is not empty (an empty line does not count toward the policy); `answer:` is set only after the policy is met; `closed_with_missing` is exactly the audience minus the answerers.
 
@@ -91,7 +101,8 @@ The check does not judge whether a node is really a leaf or whether a named scre
 ## Lifecycle
 
 - A new file starts `open`. Nodes are added and answered over one or more sessions and people.
-- Set `status: closed` when every node is answered and leads to children, requirements, cuts or a `no_requirement` reason.
+- `req-write` leaves the tree `open`, also when every node is answered. `req-check` has the requirements reviewed first: a finding may need one more question, and a closed tree takes none.
+- `req-check` sets `status: closed` when every node is answered and leads to children, requirements, cuts or a `no_requirement` reason, and every review finding is fixed or kept with a reason.
 - Never delete a refine file. The PR check (`check --base`) fails when one is deleted.
 - `closed` is final. Do not edit a closed file. Once a requirement that links to it is in a baseline (`req/<X>` tag), the check fails when its content changes or the file is deleted.
 - Cut work comes back as a new inbox item and a new refine file with `continues:` and `continues_item:`.
@@ -106,7 +117,7 @@ Ayse writes one inbox line, `inbox/ayse-2026-12-08.md` line 1:
 
 Facts first: `reqs/orders/REQ-orders-pay-button.md` already states the button and its grey colour, so triage classes the item `change`. The same Pay now button also shows on the order list page. Two questions follow. N1 asks for the scope and cuts the order list page. N2 asks for the exact colour. The colour codes hold `#`, so they are quoted.
 
-The tree, `refine/pay-button-colour.md`:
+The tree, `refine/pay-button-colour.md`, as it is after `req-check` reviewed the requirement and closed it:
 
 ```markdown
 ---
@@ -169,8 +180,6 @@ The button uses the new brand blue.
 - [AC2] Given an unpaid order, when the Pay now button is shown, then its background colour is #1A73E8. (test: unit)
 - [AC3] Given a paid order, when the user opens the order detail page, then the summary section shows no Pay now button. (test: e2e)
 
-## Open questions
-
 ## Assumptions
 ```
 
@@ -197,13 +206,12 @@ review_by:
 While an order is unpaid, the system shall show a Pay now button with background colour #5F6368 under the summary section of the order detail page.
 
 ## Rationale
+A user with an unpaid order needs a place to start the payment.
 
 ## Acceptance criteria
 - [AC1] Given an unpaid order, when the user opens the order detail page, then the summary section shows a button labelled "Pay now". (test: e2e)
 - [AC2] Given an unpaid order, when the Pay now button is shown, then its background colour is #5F6368. (test: unit)
 - [AC3] Given a paid order, when the user opens the order detail page, then the summary section shows no Pay now button. (test: e2e)
-
-## Open questions
 
 ## Assumptions
 ```
@@ -287,3 +295,67 @@ no_requirement: The label stays Pay now; the total is already shown above the bu
 ```
 
 The inbox markers for these items: `→ RF-order-list-pay-button` on Zeynep's line while her tree has no requirement, `→ REQ-orders-pay-button-blue` on Ayse's first line (`inbox/ayse-2026-12-08.md`, line 1), and `→ RF-button-label` on Ayse's line in `inbox/ayse-2026-12-09.md`, because that tree builds nothing.
+
+Mehmet asks for refunds. Nobody in the session knows in which currency a refund is paid, and finance is away. Mehmet lets the work go on with an assumption: N2 has `source: assumption` and his handle in `by:`. The question is a policy question, so the node has no `recommended:`. The tree stays `open` after `req-write`, although every node is answered: `req-check` closes it after the review. The tree, `refine/refund-currency.md`:
+
+```markdown
+---
+id: RF-refund-currency
+source: inbox/mehmet-2026-12-10.md#L1
+author: mehmet
+status: open
+---
+## Request
+Refund a paid order to the card that paid it.
+
+## N1 · Release scope
+question: Which refunds are in this release?
+options: [full refund of an order, partial refund of an order]
+recommended: [full refund of an order]
+answer: full refund of an order
+source: suggestion
+by: mehmet
+children: [N2]
+out_of_scope: [partial refund of an order]
+
+## N2 · Refund currency
+parent: N1
+question: In which currency is a refund paid?
+options: [the currency of the payment, TRY only, I do not know; ask someone, Not in this release]
+answer: the currency of the payment
+source: assumption
+by: mehmet
+reqs: [REQ-pay-refund-currency]
+```
+
+Its requirement, `reqs/pay/REQ-pay-refund-currency.md`, names the assumption. Before it is approved, Mehmet sets `review_by:` to the release that revisits it:
+
+```markdown
+---
+id: REQ-pay-refund-currency
+title: Refund in the currency of the payment
+area: pay
+type: functional
+status: draft
+size: S
+author: mehmet
+release:
+screen:
+refine: RF-refund-currency#N2
+depends_on: []
+supersedes:
+source: inbox/mehmet-2026-12-10.md#L1
+review_by:
+---
+## Statement
+When a full refund of an order is approved, the system shall pay the refund in the currency of the payment.
+
+## Rationale
+A refund in another currency changes the amount the user gets back.
+
+## Acceptance criteria
+- [AC1] Given an order paid with 100.00 EUR, when its full refund is approved, then the refund is 100.00 EUR. (test: integration)
+
+## Assumptions
+- A refund is paid in the currency of the payment; finance has not confirmed it (RF-refund-currency#N2).
+```

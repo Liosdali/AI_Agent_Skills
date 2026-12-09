@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Sequence
 
 from .model import (TEST_LAYERS, Issue, Member, ParseError, Requirement, _join, fold, list_items,
                     parse_acs, read_text)
@@ -19,6 +19,11 @@ SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
 MAX_WORDS = 30
 ID_RE = re.compile(r"^REQ-[a-z0-9]+(-[a-z0-9]+)+$")
 EARS = {"en": re.compile(r"(?i)\bshall\b"), "tr": re.compile(r"(?i)\w+(meli|malı)(dir|dır)?\b")}
+# Counting needs a stricter Turkish form than EARS: '-meli' only at the end of a clause, so 'temeli' is no modal.
+MODAL = {"en": re.compile(r"(?i)\bshall\b"),
+         "tr": re.compile(r"(?i)\w+(?:meli|malı)(?:(?:dir|dır)\b|(?=\s*[.,;:])|(?=\s*$)|(?=\s+ve\s))")}
+PLACEHOLDER = re.compile(r"<[A-Za-z][^<>\n]*>|(?<!\S)\.\.\.(?=[\s,.)]|$)")  # left over from the template
+CALQUE_TR = re.compile(r"(?i)^\s*ne zaman\b")
 
 
 def _refs(r: Requirement) -> List[str]:
@@ -59,7 +64,8 @@ def _words(text: str, words: List[str], lang: str) -> List[str]:
 
 
 def check_requirements(reqs: List[Requirement], team: List[Member], glossary: dict,
-                       smells: List[str], lang: str, req_root: str = ".") -> List[Issue]:
+                       smells: List[str], lang: str, req_root: str = ".",
+                       absolutes: Sequence[str] = ()) -> List[Issue]:
     out: List[Issue] = []
     handles = {m.handle for m in team}
     by_id: Dict[str, Requirement] = {}
@@ -114,6 +120,8 @@ def check_requirements(reqs: List[Requirement], team: List[Member], glossary: di
                 err(r, "unanswered open questions (unchecked '- [ ]')")
             if not list_items(r.sections.get("Acceptance criteria", "")):
                 err(r, "status %s requires acceptance criteria" % r.status)
+            if list_items(r.sections.get("Assumptions", "")) and not r.review_by:
+                err(r, "status %s with assumptions requires review_by: the release that revisits them" % r.status)
 
         stmt = r.sections.get("Statement", "")
         text = stmt + "\n" + r.sections.get("Acceptance criteria", "")
@@ -130,6 +138,23 @@ def check_requirements(reqs: List[Requirement], team: List[Member], glossary: di
             out.append(Issue("warning", r.path, "statement should be one sentence"))
         if not EARS.get(lang, EARS["en"]).search(stmt):
             out.append(Issue("warning", r.path, "statement does not follow the EARS pattern (%s)" % lang))
+
+        def warn(msg):
+            out.append(Issue("warning", r.path, msg))
+
+        for w in _words(text, list(absolutes), lang):
+            warn("absolute term '%s'; state the condition or the number it stands for" % w)
+        modals = sum(1 for _ in MODAL.get(lang, MODAL["en"]).finditer(stmt))
+        if modals > 1:
+            warn("statement has %d obligations; one requirement states one behaviour, split it" % modals)
+        if r._s("type") == "quality" and not re.search(r"\d", re.sub(r"\[AC\d+\]", "", text)):
+            warn("quality requirement states no number; give the target and how it is measured")
+        if PLACEHOLDER.search(r._s("title") + "\n" + text):
+            warn("template placeholder left in the title, statement or criteria ('<...>' or '...')")
+        if lang == "tr" and CALQUE_TR.search(stmt):
+            warn("statement starts with 'Ne zaman'; write '... olduğunda, sistem ...'")
+        if r.status == "draft" and "Rationale" in r.sections and not r.sections["Rationale"]:
+            warn("rationale is empty; say why the requirement exists")
 
     for cyc in find_cycles(reqs):
         out.append(Issue("error", by_id[cyc[0]].path, "dependency cycle: %s" % " -> ".join(cyc + cyc[:1])))

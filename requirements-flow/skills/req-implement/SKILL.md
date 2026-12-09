@@ -27,6 +27,7 @@ The release file is your only specification. Build what it states, with its exac
 2. Read the whole release file:
    - `## Requirements`: the work, already in dependency order. Each requirement has a `### <ID> · <title>` heading, a metadata line (`type`, `area`, `size`, `screen`, `status`, `depends_on`), `#### Statement` and `#### Acceptance criteria`.
    - `## Out of scope`: work the team cut. Build none of it.
+   - `## Assumptions`: values that nobody confirmed, each with its requirement. Build them as the requirement states them. Do not harden them: keep such a value in one place, so that a later change stays small. An assumption that the code shows to be false is a stop case (section 4).
    - `## Changes`: `<old ID> → <new ID>`. The new requirement replaces the behaviour of the old one.
    - `## Decisions` and `## Revisit`: records for the team. They add no work.
 3. Run the code repo's tests once before you change anything. If they cannot run at all (the build fails, a tool is missing), stop and ask the user before you write anything. Note each test that already fails, except tests that carry a marker of this release: those are this release's own work (step 2.4). Do not fix the noted tests; report them.
@@ -73,6 +74,7 @@ Stop work on the requirement when any of these is true. Do not decide it in code
 - The requirement has no acceptance criteria.
 - A `depends_on` requirement is not in this release and its behaviour is not in the code. Do not build it.
 - The work needs an item under `## Out of scope`, or behaviour that no requirement states.
+- An item under `## Assumptions` is false in the code or the systems you can see, for example the provider's interface returns another currency.
 - The work needs a new runtime dependency, service or data store that no requirement names.
 - The place in the code is unclear: the screen, section or module does not exist, and the requirement does not say it is new.
 
@@ -124,4 +126,5 @@ End with this summary, in this order:
 4. Changed tests: each existing test you changed, with its old and new assertion and the requirement that replaced the behaviour.
 5. Stopped: each stop report, and the requirements you skipped because they depend on a stopped one.
 6. Manual checks: each `manual` criterion as `<ID>#AC<n>` with its text, for a person to check.
-7. Files changed. Next step: `req-verify` for this release.
+7. Files changed.
+8. Next step: `req-write` for each stop report (the user takes it there); otherwise `req-verify` for this release, in a fresh session, so that the check does not rest on what this session believes it built.

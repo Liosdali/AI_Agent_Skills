@@ -18,10 +18,9 @@ review_by:
 The system shall be written in TypeScript 5.
 
 ## Rationale
+The team fixed one programming language for the first release, so that all code follows one toolchain.
 
 ## Acceptance criteria
 - [AC1] Given the repository, when the build runs, then it compiles with TypeScript 5 and no JavaScript source file is left. (test: integration)
-
-## Open questions
 
 ## Assumptions

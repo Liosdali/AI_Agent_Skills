@@ -92,6 +92,10 @@ def compile_release(reqs: List[Requirement], results: List[dict], release: str, 
                   for item in list_value(n.fields.get("out_of_scope"))})
     if oos:
         blocks += ["## Out of scope", "\n".join(oos)]
+    asm = ["- %s · %s" % (r.id, item) for r in sorted(inc, key=lambda r: r.id)
+           for item in list_items(r.sections.get("Assumptions", ""))]
+    if asm:
+        blocks += ["## Assumptions", "\n".join(asm)]
     dec = ["- %s · winner %s · objections kept: %d" % (x["conflict"], x["winner"], x["objections_kept"])
            for x in sorted(results, key=lambda x: x["conflict"])
            if x["status"] == "decided" and ids & set(x["affects"])]

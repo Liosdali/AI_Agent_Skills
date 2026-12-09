@@ -18,11 +18,10 @@ review_by:
 If the card is declined, then the system shall show the message "Your card was declined" and keep the order unpaid.
 
 ## Rationale
+A user whose card is declined must know why the payment did not go through, and must not be charged.
 
 ## Acceptance criteria
 - [AC1] Given a card that Stripe declines, when the user pays, then the page shows "Your card was declined". (test: e2e)
 - [AC2] Given a card that Stripe declines, when the user pays, then the order status stays "unpaid". (test: integration)
-
-## Open questions
 
 ## Assumptions

@@ -24,6 +24,4 @@ Every page of the product list holds the number of products the team chose.
 - [AC1] Given 30 products, when the user opens the product list page, then it shows 24 products. (test: integration)
 - [AC2] Given 30 products, when the user opens page 2 of the product list, then it shows 6 products. (test: integration)
 
-## Open questions
-
 ## Assumptions

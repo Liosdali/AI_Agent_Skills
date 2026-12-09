@@ -21,8 +21,11 @@ from reqlib.checks import check_inbox, check_requirements  # noqa: E402
 from reqlib.gitutil import GitError, dirty, read_tree  # noqa: E402
 from reqlib.refine import check_refines, load_refines  # noqa: E402
 from reqlib.report import _baseline_ids, check_pr, finding_path, hashes, set_hash  # noqa: E402
-from reqlib.model import (Issue, ParseError, _join, load_config, load_glossary,  # noqa: E402
-                          load_requirements, load_smells, load_team)
+from reqlib.review import check_review, content_hash, to_review  # noqa: E402
+from reqlib.model import (Issue, ParseError, _join, load_absolutes, load_config, load_glossary,  # noqa: E402
+                          load_requirements, load_smells, load_team, load_terms)
+from reqlib.overview import (candidate_lines, impact_lines, pr_lines, remote_work, status_lines,  # noqa: E402
+                             summary_lines)
 from reqlib.trace import code_files, excluded, find_markers, parse_release, trace_lines  # noqa: E402
 from reqlib.votes import start, tally  # noqa: E402
 
@@ -43,7 +46,8 @@ def cmd_check(args) -> int:
         lang = load_config(REPO, REQ_ROOT).get("lang", "en")
         team = load_team(REPO, REQ_ROOT)
         issues += check_requirements(reqs, team, load_glossary(REPO, REQ_ROOT),
-                                     load_smells(REPO, REQ_ROOT, lang), lang, REQ_ROOT)
+                                     load_smells(REPO, REQ_ROOT, lang), lang, REQ_ROOT,
+                                     load_absolutes(REPO, REQ_ROOT, lang))
         refines, refine_issues = load_refines(REPO, REQ_ROOT)
         issues += refine_issues + check_refines(refines, reqs, team, REPO, REQ_ROOT)
         issues += check_refine_baseline(REPO, REQ_ROOT, refines, baseline)
@@ -57,6 +61,7 @@ def cmd_check(args) -> int:
         if issue:
             issues.append(issue)
         issues += check_pr(REPO, REQ_ROOT, args.base, reqs)
+        issues += check_review(REPO, REQ_ROOT, args.base, reqs)
     errors = [i for i in issues if i.level == "error"]
     lines = ["%s: %s: %s" % (i.level, i.where, i.message) for i in issues]
     if args.hook:
@@ -76,6 +81,73 @@ def cmd_compare_hash(args) -> int:
         return 1
     b, h = hashes(REPO, REQ_ROOT, args.base)
     print("base_hash: %s\nhead_hash: %s" % (b, h))
+    return 0
+
+
+def cmd_review_hash(args) -> int:
+    """One '<ID> <hash>' line per requirement to review; the hash goes into the review report."""
+    reqs, _ = load_requirements(REPO, REQ_ROOT)
+    if args.ids:
+        by_id = {r.id: r for r in reqs}
+        unknown = [i for i in args.ids if i not in by_id]
+        if unknown:
+            print("error: unknown requirement id(s): %s" % ", ".join(unknown))
+            return 1
+        rows = [(by_id[i], content_hash(by_id[i].fields, by_id[i].sections)) for i in args.ids]
+    elif args.base:
+        rows = to_review(REPO, REQ_ROOT, args.base, reqs)
+    else:
+        print("error: give --base <ref> or requirement IDs")
+        return 1
+    print("\n".join("%s %s" % (r.id, h) for r, h in sorted(rows, key=lambda x: x[0].id)) or "nothing to review")
+    return 0
+
+
+def _remote(args) -> list:
+    """Requirements on other unmerged remote branches, when --remote is given."""
+    if not getattr(args, "remote", False):
+        return []
+    if not args.base:
+        raise ParseError("--remote needs --base <ref>")
+    return remote_work(REPO, REQ_ROOT, args.base)
+
+
+def cmd_summary(args) -> int:
+    reqs, _ = load_requirements(REPO, REQ_ROOT)
+    print("\n".join(summary_lines(reqs, _remote(args))))
+    return 0
+
+
+def cmd_candidates(args) -> int:
+    reqs, _ = load_requirements(REPO, REQ_ROOT)
+    lang = load_config(REPO, REQ_ROOT).get("lang", "en")
+    terms = sorted(load_terms(REPO, REQ_ROOT))
+    print("\n".join(candidate_lines(REPO, REQ_ROOT, args.base, reqs, terms, lang, _remote(args))))
+    return 0
+
+
+def cmd_impact(args) -> int:
+    reqs, _ = load_requirements(REPO, REQ_ROOT)
+    if args.id not in [r.id for r in reqs]:
+        print("error: unknown requirement id: %s" % args.id)
+        return 1
+    code_dir = Path(args.code).resolve() if args.code else None
+    if code_dir is not None and not code_dir.is_dir():
+        print("error: %s is not a folder" % args.code)
+        return 1
+    print("\n".join(impact_lines(REPO, REQ_ROOT, args.id, reqs, code_dir)))
+    return 0
+
+
+def cmd_pr_text(args) -> int:
+    reqs, _ = load_requirements(REPO, REQ_ROOT)
+    print("\n".join(pr_lines(REPO, REQ_ROOT, args.base, reqs)))
+    return 0
+
+
+def cmd_status(args) -> int:
+    reqs, _ = load_requirements(REPO, REQ_ROOT)
+    print("\n".join(status_lines(REPO, REQ_ROOT, args.base, reqs, args.today or date.today())))
     return 0
 
 
@@ -179,6 +251,29 @@ def main(argv: Optional[List[str]] = None) -> int:
     ch = sub.add_parser("compare-hash", help="print set hashes for the comparison report")
     ch.add_argument("--base", required=True)
     ch.set_defaults(fn=cmd_compare_hash)
+    rh = sub.add_parser("review-hash", help="print the hashes for the quality-review report")
+    rh.add_argument("--base", help="git ref: list the requirements this branch must have reviewed")
+    rh.add_argument("ids", nargs="*", help="requirement IDs (instead of --base)")
+    rh.set_defaults(fn=cmd_review_hash)
+    su = sub.add_parser("summary", help="one line per requirement: id, status, area, screen, title, statement")
+    su.add_argument("--remote", action="store_true", help="also requirements on other unmerged remote branches")
+    su.add_argument("--base", help="git ref the remote branches are measured against (with --remote)")
+    su.set_defaults(fn=cmd_summary)
+    ca = sub.add_parser("candidates", help="requirements to compare with the ones this branch changed")
+    ca.add_argument("--base", required=True)
+    ca.add_argument("--remote", action="store_true", help="also requirements on other unmerged remote branches")
+    ca.set_defaults(fn=cmd_candidates)
+    im = sub.add_parser("impact", help="what a change of one requirement touches")
+    im.add_argument("id")
+    im.add_argument("--code", help="code directory to search for the requirement's test markers")
+    im.set_defaults(fn=cmd_impact)
+    pt = sub.add_parser("pr-text", help="a pull-request description from this branch's requirement files")
+    pt.add_argument("--base", required=True)
+    pt.set_defaults(fn=cmd_pr_text)
+    st = sub.add_parser("status", help="where the work stands and the next step")
+    st.add_argument("--base", help="git ref: also show this branch's review and comparison state")
+    st.add_argument("--today", type=date.fromisoformat, help="YYYY-MM-DD (default: today)")
+    st.set_defaults(fn=cmd_status)
     p = sub.add_parser("path", help="print light or full path for requirement IDs")
     p.add_argument("ids", nargs="+")
     p.set_defaults(fn=cmd_path)

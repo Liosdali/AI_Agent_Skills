@@ -18,12 +18,11 @@ review_by:
 While an order is unpaid, the system shall show a Pay now button with background colour #5F6368 under the summary section of the order detail page.
 
 ## Rationale
+A user with an unpaid order needs a place to start the payment.
 
 ## Acceptance criteria
 - [AC1] Given an unpaid order, when the user opens the order detail page, then the summary section shows a button labelled "Pay now". (test: e2e)
 - [AC2] Given an unpaid order, when the Pay now button is shown, then its background colour is #5F6368. (test: unit)
 - [AC3] Given a paid order, when the user opens the order detail page, then the summary section shows no Pay now button. (test: e2e)
-
-## Open questions
 
 ## Assumptions

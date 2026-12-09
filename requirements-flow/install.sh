@@ -17,6 +17,8 @@ Required:
 Options:
   --req-root <dir>          Folder for the requirements, relative to the repo root (default: .)
   --owner <team>            GitHub user or team for CODEOWNERS. Example: @org/requirements
+  --host github|other       Git host (default: github). With "other" (Bitbucket, GitLab, Gitea, ...) the
+                            .github/ files are not copied; you add the check to your own pipeline
   --lang tr|en              Language for the smell checks (default: en)
   --agents-skills           Also copy the req-* skills to .agents/skills/ for teammates on other agent tools
                             (Claude Code does not read that folder; it costs nothing there)
@@ -33,18 +35,20 @@ TARGET=""
 REQ_ROOT="."
 OWNER=""
 LANG_CODE="en"
+HOST="github"
 AGENTS_SKILLS=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --agents-skills) AGENTS_SKILLS=1; shift ;;
-    --req-root|--owner|--lang)
+    --req-root|--owner|--lang|--host)
       [ $# -ge 2 ] || fail "$1 needs a value."
       case "$1" in
         --req-root) REQ_ROOT=$2 ;;
         --owner) OWNER=$2 ;;
         --lang) LANG_CODE=$2 ;;
+        --host) HOST=$2 ;;
       esac
       shift 2
       ;;
@@ -81,6 +85,11 @@ esac
 case "$LANG_CODE" in
   tr|en) ;;
   *) fail "--lang must be tr or en: $LANG_CODE" ;;
+esac
+
+case "$HOST" in
+  github|other) ;;
+  *) fail "--host must be github or other: $HOST" ;;
 esac
 
 case "$OWNER" in
@@ -133,7 +142,10 @@ append_line() {
 for file in $(cd "$TEMPLATE" && find . -type f -not -path '*/__pycache__/*' | sed 's|^\./||' | sort); do
   case "$file" in
     CLAUDE.md|.gitattributes) continue ;;
-    req.config|team.md|glossary.md|smells-*.txt|templates/*|inbox/*|refine/*|reqs/*|reports/*|decisions/*|releases/*)
+    .github/*)
+      [ "$HOST" = github ] || continue
+      dest="$file" ;;
+    req.config|team.md|glossary.md|smells-*.txt|absolutes-*.txt|templates/*|inbox/*|refine/*|reqs/*|reports/*|decisions/*|releases/*)
       dest="$file"
       [ "$REQ_ROOT" = "." ] || dest="$REQ_ROOT/$file"
       ;;
@@ -170,20 +182,23 @@ for file in $(cd "$TEMPLATE" && find . -type f -not -path '*/__pycache__/*' | se
 done
 
 if [ "$AGENTS_SKILLS" -eq 1 ]; then
-  for name in req-write req-check req-compare req-decide req-compile req-implement req-verify; do
+  for name in req-flow req-write req-check req-gaps req-compare req-decide req-compile req-implement req-verify; do
     [ -d "$KIT_DIR/skills/$name" ] || continue
     for src in $(cd "$KIT_DIR/skills/$name" && find . -type f | sed 's|^\./||' | sort); do
       copy_new "$src" ".agents/skills/$name/$src" "$KIT_DIR/skills/$name/$src" || :
     done
   done
+  # A tool without subagents does the reviews itself; it reads the reviewer's rules from the skill's folder.
   copy_new req-reviewer.md .agents/skills/req-compare/req-reviewer.md "$KIT_DIR/agents/req-reviewer.md" || :
+  copy_new req-quality-reviewer.md .agents/skills/req-check/req-quality-reviewer.md \
+    "$KIT_DIR/agents/req-quality-reviewer.md" || :
 fi
 
 if ! grep -q 'tools/req.sh' "$ROOT/AGENTS.md"; then
   add_todo "Add the rules from this file to the existing AGENTS.md: $TEMPLATE/AGENTS.md"
 fi
 
-if grep -q '@YOUR_TEAM' "$ROOT/.github/CODEOWNERS"; then
+if [ "$HOST" = github ] && grep -q '@YOUR_TEAM' "$ROOT/.github/CODEOWNERS"; then
   add_todo "Replace @YOUR_TEAM in .github/CODEOWNERS with your GitHub team."
 fi
 
@@ -248,7 +263,12 @@ TEAM_FILE=team.md
 [ "$REQ_ROOT" = "." ] || TEAM_FILE="$REQ_ROOT/team.md"
 add_todo "Add the team members to $TEAM_FILE"
 add_todo "Review the files, commit and push."
-add_todo "Turn on branch protection on GitHub: require the Requirements check and one approval."
+if [ "$HOST" = github ]; then
+  add_todo "Turn on branch protection on GitHub: require the Requirements check and one approval."
+else
+  add_todo "Make your Git host's pipeline run this on every pull request, with full history fetched: sh tools/req.sh check --base origin/<target branch>"
+  add_todo "On the Git host, block the merge while that check fails and require one approval. See \"Other Git hosts\" in the kit's README."
+fi
 add_todo "Each team member runs this once in their copy: git config core.hooksPath .githooks"
 add_todo "Each machine needs Python 3.8 or newer."
 

@@ -55,6 +55,10 @@ class PureTests(unittest.TestCase):
                          [("F1", "overlap", "merge"), ("F2", "conflict", "vote: CONFLICT-refund")])
         self.assertEqual(r.findings[0].ids, ["REQ-pay-a", "REQ-pay-c"])
         self.assertEqual((r.base_ref, r.base_hash, r.head_hash), ("main", "aaa", "bbb"))
+        self.assertEqual(r.findings[0].elsewhere, [])
+        r = parse_report(report_text("a", "b", "### F1 · term\nids: [REQ-pay-a]\n"
+                                               "elsewhere: [origin/feat-y:REQ-pay-b]\npath: light\ndecision:\n"))
+        self.assertEqual((r.findings[0].kind, r.findings[0].elsewhere), ("term", ["origin/feat-y:REQ-pay-b"]))
 
     def test_parse_report_strict(self):
         for bad in ("### F1 - conflict\nids: [REQ-pay-a]\npath: light\ndecision:\n",
@@ -154,6 +158,33 @@ class PrTests(unittest.TestCase):
         self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
         self.commit(self.good_report(finding(["REQ-pay-a"], "light", "banana")))
         self.assertTrue(any("allowed: merge" in i.message for i in self.pr()))
+
+    def test_pr_conflict_needs_merge_cancel_or_vote(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        for d in ("accepted-difference", "depend"):
+            self.commit(self.good_report(finding(["REQ-pay-a"], "light", d, kind="conflict")))
+            self.assertTrue(any("a conflict cannot be settled with '%s'; allowed: merge, cancel, vote" % d
+                                in i.message for i in self.pr()), self.pr())
+        for d in ("merge", "cancel"):
+            self.commit(self.good_report(finding(["REQ-pay-a"], "light", d, kind="conflict")))
+            self.assertEqual(self.pr(), [], d)
+        self.commit(self.good_report(finding(["REQ-pay-a"], "light", "accepted-difference", kind="duplicate")))
+        self.assertEqual(self.pr(), [])  # only a conflict is restricted
+
+    def test_pr_term_finding(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        self.commit(self.good_report(finding(["REQ-pay-a"], "light", "accepted-difference", kind="term")))
+        self.assertEqual(self.pr(), [])
+
+    def test_pr_elsewhere_names_a_requirement_on_another_branch(self):
+        self.commit({"reqs/REQ-pay-a.md": req("REQ-pay-a")})
+        f = finding(["REQ-pay-a"], "light", "merge")
+        self.commit(self.good_report(f + "elsewhere: [origin/feat-y:REQ-pay-other]\n"))
+        self.assertEqual(self.pr(), [])  # not looked up: it is on neither this branch nor the base
+        self.commit(self.good_report(f + "elsewhere: [REQ-pay-other]\n"))
+        self.assertTrue(any("elsewhere must look like <branch>:<REQ-id>" in i.message for i in self.pr()), self.pr())
+        with self.assertRaises(ParseError):
+            parse_report(report_text("a", "b", f + "elsewhere: origin/feat-y:REQ-pay-other\n"))
 
     def test_pr_missing_base_ref(self):
         self.assertIn("fetch-depth: 0", self.pr("origin/nope")[0].message)

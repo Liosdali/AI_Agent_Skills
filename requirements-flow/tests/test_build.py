@@ -99,6 +99,14 @@ class BuildTest(unittest.TestCase):
         out = compile_release([R("REQ-pay-a")], [], X, "h", [rf])
         self.assertIn("- a item (RF-pay#N1)\n- a item (RF-pay#N2)\n- b item (RF-pay#N1)", out)
 
+    def test_assumptions_section(self):
+        a = R("REQ-pay-a", review_by="2026-S51")
+        a.sections["Assumptions"] = "- Refunds are in TRY only.\n- One refund per order."
+        out = compile_release([R("REQ-pay-b"), a], [], X, "h", [RF()])
+        self.assertIn("## Assumptions\n\n- REQ-pay-a · Refunds are in TRY only.\n- REQ-pay-a · One refund per order.\n", out)
+        self.assertLess(out.index("## Out of scope"), out.index("\n## Assumptions"))
+        self.assertNotIn("Assumptions", compile_release([R("REQ-pay-b")], [], X, "h", [RF()]))
+
     def test_missing_refine_file_fails(self):
         errs = compile_errors([R("REQ-pay-a")], X, [])
         self.assertTrue(any("names no refine file" in i.message for i in errs))

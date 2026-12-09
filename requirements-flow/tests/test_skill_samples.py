@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 import helpers  # noqa: F401  (sets up sys.path)
-from helpers import base_files, make_repo, req_text
+from helpers import TOOLS, base_files, make_repo, req_text
 from reqlib.checks import check_requirements
 from reqlib.model import load_glossary, load_requirements, load_smells, load_team, parse_frontmatter
 from reqlib.refine import check_refines, load_refines, node_status
@@ -95,6 +95,22 @@ class SkillSampleTest(unittest.TestCase):
         new = next(q for q in reqs if q.supersedes)
         self.assertEqual(new.refine, "RF-pay-button-colour#N2")
         self.assertEqual(next(q for q in reqs if q.id == new.supersedes).status, "superseded")
+
+    def test_req_flow_table_covers_every_next_line_of_status(self):
+        """req-flow picks its stage from the 'Next:' line of status: each line the script can print needs a row."""
+        text = (SKILLS / "req-flow" / "SKILL.md").read_text(encoding="utf-8")
+        rows = re.findall(r"^\| `Next: ([^`]+)`", text, re.M)
+        prefixes = [re.split(r" \.\.\.|<", row)[0].strip() for row in rows]
+        self.assertEqual(len(prefixes), len(set(prefixes)), prefixes)
+        src = (TOOLS / "reqlib" / "overview.py").read_text(encoding="utf-8")
+        nexts = re.findall(r'todo\.append\(\s*"([^"]+)"', src)
+        nexts += re.findall(r'else "([^"]+)"\)\)\s*\n\s*return out', src)  # the line when nothing is waiting
+        self.assertGreaterEqual(len(nexts), 14, nexts)
+        self.assertIn("nothing is waiting; start with req-write", nexts)
+        for line in nexts:
+            self.assertTrue(any(line.startswith(p) for p in prefixes), "no row in req-flow for 'Next: %s'" % line)
+        for name in re.findall(r"`(req-[a-z]+)`", text):  # every skill the conductor names exists
+            self.assertTrue((SKILLS / name / "SKILL.md").is_file(), name)
 
     def test_req_implement_marker_examples_match_trace(self):
         text = (SKILLS / "req-implement" / "SKILL.md").read_text(encoding="utf-8")

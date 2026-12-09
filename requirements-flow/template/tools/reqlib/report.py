@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -12,9 +12,14 @@ from .model import Issue, ParseError, Requirement, _join, _value, parse_frontmat
 from .refine import _VOTE, parse_refine
 from .votes import as_list, read_result, verify_result
 
-_HEADING = re.compile(r"^### (F\d+) · (duplicate|overlap|conflict|dependency)$")
+KINDS = ("duplicate", "overlap", "conflict", "dependency", "term")
+_HEADING = re.compile(r"^### (F\d+) · (%s)$" % "|".join(KINDS))
 
 _LIGHT = ("merge", "cancel", "depend", "accepted-difference")
+# Two requirements that cannot both be satisfied may not both stay: one text survives, one is cancelled, or the team votes.
+_LIGHT_BY_KIND = {"conflict": ("merge", "cancel")}
+# A requirement that exists only on another unmerged branch: <branch>:<REQ-id>. It is not in this branch or the base.
+_ELSEWHERE = re.compile(r"^[^\s:]+:REQ-[a-z0-9]+(-[a-z0-9]+)+$")
 
 
 def set_hash(files: Dict[str, bytes]) -> str:
@@ -35,6 +40,7 @@ class Finding:
     ids: List[str]
     path: str
     decision: str
+    elsewhere: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -55,15 +61,20 @@ def parse_report(text: str) -> Report:
             m = _HEADING.match(line.rstrip())
             if not m:
                 raise ParseError("body line %d: finding heading must be '### F<n> · <kind>' "
-                                 "(kind: duplicate, overlap, conflict, dependency)" % n)
+                                 "(kind: %s)" % (n, ", ".join(KINDS)))
             findings.append(Finding(m.group(1), m.group(2), [], "", ""))
             has_ids.append(False)
         elif findings:
             key, sep, raw = line.partition(":")
-            if sep and key.strip() in ("ids", "path", "decision"):
+            if sep and key.strip() in ("ids", "path", "decision", "elsewhere"):
                 f = findings[-1]
                 v = _value(raw)
-                if key.strip() == "ids":
+                if key.strip() == "elsewhere":
+                    if not isinstance(v, list):
+                        raise ParseError("body line %d: %s elsewhere must be a list in brackets: "
+                                         "[<branch>:<REQ-id>]" % (n, f.fid))
+                    f.elsewhere = v
+                elif key.strip() == "ids":
                     if not isinstance(v, list) or not v:
                         raise ParseError("body line %d: %s ids must be a non-empty list in brackets: [REQ-a, REQ-b]"
                                          % (n, f.fid))
@@ -75,7 +86,7 @@ def parse_report(text: str) -> Report:
         if not ok:
             raise ParseError("%s has no ids: line" % f.fid)
     return Report(str(fm.get("base_ref", "")), str(fm.get("base_hash", "")), str(fm.get("head_hash", "")),
-                  fm.get("open_prs", ""), findings)
+                  fm.get("open_work", fm.get("open_prs", "")), findings)  # open_prs: reports written before 2.1
 
 
 def finding_path(ids: List[str], reqs: List[Requirement], baseline_ids: set) -> str:
@@ -156,9 +167,13 @@ def check_decision(f: Finding, path: str, repo: Path, req_root: str,
         return "%s: %s" % (f.fid, msg) if msg else None
     if path == "full":
         return "%s: full-path finding needs 'vote: CONFLICT-<slug>'" % f.fid
-    if f.decision not in _LIGHT:
+    allowed = _LIGHT_BY_KIND.get(f.kind, _LIGHT)
+    if f.decision in _LIGHT and f.decision not in allowed:
+        return "%s: a %s cannot be settled with '%s'; allowed: %s, vote: CONFLICT-<slug>" % (
+            f.fid, f.kind, f.decision, ", ".join(allowed))
+    if f.decision not in allowed:
         return "%s: invalid decision '%s'; allowed: %s, vote: CONFLICT-<slug>" % (
-            f.fid, f.decision, ", ".join(_LIGHT))
+            f.fid, f.decision, ", ".join(allowed))
     return None
 
 
@@ -189,6 +204,10 @@ def check_pr(repo: Path, req_root: str, base: str, reqs: List[Requirement]) -> L
         unknown = [i for i in f.ids if i not in known]
         if unknown:
             issues.append(Issue("error", rel, "%s: unknown requirement id(s): %s" % (f.fid, ", ".join(unknown))))
+        bad = [e for e in f.elsewhere if not _ELSEWHERE.match(e)]
+        if bad:
+            issues.append(Issue("error", rel, "%s: elsewhere must look like <branch>:<REQ-id>: %s"
+                                % (f.fid, ", ".join(bad))))
         want = finding_path(f.ids, reqs, baseline)
         if f.path != want:
             issues.append(Issue("error", rel, "%s: path is '%s', expected '%s'" % (f.fid, f.path, want)))

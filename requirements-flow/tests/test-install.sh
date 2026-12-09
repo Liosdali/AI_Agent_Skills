@@ -60,6 +60,9 @@ expect_code 0 "install with req-root succeeds"
 expect_file requirements/team.md "team.md under req-root"
 expect_file requirements/reqs/.gitkeep "reqs under req-root"
 expect_file requirements/refine/.gitkeep "refine under req-root"
+expect_file requirements/absolutes-en.txt "absolute-term list under req-root"
+expect_file requirements/glossary.md "glossary under req-root"
+if [ -e "$P/absolutes-en.txt" ]; then bad "no word list at root"; else ok "no word list at root"; fi
 expect_file tools/req.py "tools stay at root"
 expect_file AGENTS.md "AGENTS.md stays at root"
 expect_grep '"REQ_ROOT", "requirements"' tools/req.py "REQ_ROOT rewritten"
@@ -112,7 +115,12 @@ expect_code 0 "--agents-skills succeeds"
 expect_file .agents/skills/req-write/SKILL.md "req-write skill copied"
 expect_file .agents/skills/req-write/refine-format.md "req-write support file copied"
 expect_file .agents/skills/req-write/questions/product.md "req-write question banks copied"
+expect_file .agents/skills/req-write/questions/examples.md "example question bank copied"
+expect_file .agents/skills/req-write/writing-tr.md "Turkish writing guide copied"
 expect_file .agents/skills/req-compare/req-reviewer.md "reviewer copied next to req-compare"
+expect_file .agents/skills/req-check/req-quality-reviewer.md "quality reviewer copied next to req-check"
+expect_file .agents/skills/req-gaps/SKILL.md "req-gaps skill copied"
+expect_file .agents/skills/req-flow/SKILL.md "req-flow skill copied next to the stage skills it runs"
 expect_file .agents/skills/req-decide/SKILL.md "req-decide skill copied"
 expect_file .agents/skills/req-implement/SKILL.md "req-implement skill copied"
 expect_file .agents/skills/req-verify/SKILL.md "req-verify skill copied"
@@ -141,6 +149,17 @@ install "$P" --owner org/req
 expect_code 0 "--owner succeeds"
 expect_grep "@org/req" .github/CODEOWNERS "owner set"
 expect_nogrep "@YOUR_TEAM" .github/CODEOWNERS "placeholder gone"
+new_repo otherhost
+install "$P" --host other
+expect_code 0 "--host other succeeds, check passes"
+if [ -e "$P/.github" ]; then bad "no .github folder on another host"; else ok "no .github folder on another host"; fi
+expect_file tools/req.py "tools installed on another host"
+expect_file .githooks/pre-commit "commit hook installed on another host"
+expect_has "sh tools/req.sh check --base origin/<target branch>" "pipeline command named"
+case "$OUT" in *"GitHub"*|*"@YOUR_TEAM"*) bad "no GitHub step on another host" "$OUT" ;; *) ok "no GitHub step on another host" ;; esac
+new_repo badhost
+install "$P" --host svn
+expect_code 1 "--host svn rejected"
 new_repo badroot
 install "$P" --req-root ../x
 expect_code 1 "--req-root ../x rejected"

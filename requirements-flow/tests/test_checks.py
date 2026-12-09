@@ -4,7 +4,8 @@ import unittest
 
 from helpers import base_files, make_repo, req_text
 from reqlib.checks import check_inbox, check_requirements, find_cycles
-from reqlib.model import load_config, load_glossary, load_requirements, load_smells, load_team
+from reqlib.model import (load_absolutes, load_config, load_glossary, load_requirements, load_smells, load_team,
+                          load_terms)
 
 
 def load(files, base=None):
@@ -109,6 +110,77 @@ class ChecksTest(unittest.TestCase):
     def test_turkish_smell_and_ears(self):
         issues = run_checks_tr({"reqs/pay/REQ-pay-refund-limit.md": req_text(statement="Sistem HIZLI yanıt vermelidir.")})
         self.assertEqual(len(msgs(issues, "warning")), 1)
+
+    def test_assumptions_need_review_by_once_approved(self):
+        def errs(**kw):
+            return msgs(run_checks({"reqs/pay/REQ-pay-refund-limit.md": req_text(
+                assumptions="- Refunds are in TRY only.", **kw)}), "error")
+        self.assertEqual(errs(), [])  # a draft may still wait for the release that revisits it
+        self.assertTrue(any("requires review_by" in m for m in errs(status="approved", release="2026-S50")))
+        self.assertEqual(errs(status="approved", release="2026-S50", review_by="2026-S51"), [])
+
+    def _warns(self, lang="en", absolutes=(), **kw):
+        base = base_files() if lang == "en" else {**base_files(), "req.config": "lang: tr\n", "smells-tr.txt": "hızlı\n"}
+        repo = make_repo({**base, "reqs/pay/REQ-pay-refund-limit.md": req_text(**kw)})
+        reqs, _ = load_requirements(repo, ".")
+        issues = check_requirements(reqs, load_team(repo, "."), load_glossary(repo, "."),
+                                    load_smells(repo, ".", lang), lang, ".", absolutes)
+        self.assertEqual(msgs(issues, "error"), [])
+        return msgs(issues, "warning")
+
+    def test_absolute_term_warns(self):
+        w = self._warns(absolutes=["always", "100%"], statement="The system shall always reject 100% of late refunds.")
+        self.assertEqual(sorted(m.split(";")[0] for m in w), ["absolute term '100%'", "absolute term 'always'"])
+        self.assertEqual(self._warns(statement="The system shall always reject late refunds."), [])  # no list, no warning
+
+    def test_absolutes_file_is_optional(self):
+        repo = make_repo({**base_files(), "absolutes-en.txt": "# absolute terms\nalways\n\nnever\n"})
+        self.assertEqual(load_absolutes(repo, ".", "en"), ["always", "never"])
+        self.assertEqual(load_absolutes(make_repo(base_files()), ".", "en"), [])
+
+    def test_two_obligations_warn(self):
+        w = self._warns(statement="The system shall reject the refund and shall tell the user.")
+        self.assertTrue(any("2 obligations" in m for m in w), w)
+        self.assertEqual(self._warns(statement="The system shall reject the refund and tell the user."), [])
+        w = self._warns("tr", statement="Sistem iadeyi reddetmeli ve kullanıcıya bildirmelidir.")
+        self.assertTrue(any("2 obligations" in m for m in w), w)
+        # 'temeli' is a noun: only a clause-final '-meli' counts
+        self.assertEqual(self._warns("tr", statement="Sistem ödeme temeli üzerinde çalışmalıdır."), [])
+
+    def test_quality_requirement_needs_a_number(self):
+        crit = "[AC1] Given a search, when it runs, then the result shows. (test: integration)"
+        w = self._warns(type="quality", statement="The system shall answer a search.", criterion=crit)
+        self.assertTrue(any("states no number" in m for m in w), w)
+        self.assertEqual(self._warns(type="quality", statement="The system shall answer a search within 2 s.",
+                                     criterion=crit), [])
+
+    def test_template_placeholder_warns(self):
+        for kw in ({"statement": "When <trigger>, the system shall <response>."},
+                   {"criterion": "[AC1] Given ..., when ..., then ... (test: unit)"}):
+            self.assertTrue(any("placeholder" in m for m in self._warns(**kw)), kw)
+        self.assertEqual(self._warns(statement="The system shall reject a refund when total < 5 and > 3."), [])
+
+    def test_turkish_ne_zaman_calque_warns(self):
+        w = self._warns("tr", statement="Ne zaman bir iade istenirse, sistem iadeyi reddetmelidir.")
+        self.assertTrue(any("Ne zaman" in m for m in w), w)
+        self.assertEqual(self._warns("tr", statement="Bir iade istendiğinde, sistem iadeyi reddetmelidir."), [])
+
+    def test_empty_rationale_warns_only_on_a_draft_with_the_section(self):
+        self.assertTrue(any("rationale is empty" in m for m in self._warns(rationale="")))
+        self.assertEqual(self._warns(rationale="A refund above the order total loses money."), [])
+        self.assertEqual(self._warns(rationale="", status="approved", release="2026-S50"), [])
+        self.assertEqual(self._warns(), [])  # no section at all: a hand-written file
+
+    def test_glossary_with_definition_column(self):
+        glossary = ("# Glossary\n\n| term | definition | forbidden |\n|---|---|---|\n"
+                    "| user | A person with an account. | customer, client |\n| order | A paid basket. | |\n")
+        base = {**base_files(), "glossary.md": glossary}
+        issues = run_checks({"reqs/pay/REQ-pay-refund-limit.md": req_text(
+            statement="When a Customer asks, the system shall refund the person.")}, base)
+        self.assertEqual(msgs(issues, "error"), ["forbidden term 'customer'; use 'user'"])
+        repo = make_repo(base)
+        self.assertEqual(load_terms(repo, "."), {"user": "A person with an account.", "order": "A paid basket."})
+        self.assertEqual(load_terms(make_repo(base_files()), "."), {"user": ""})  # two columns: no definitions
 
     def test_inbox_markers(self):
         repo = make_repo({**base_files(), "inbox/ayse-2026-12-07.md": "- refund limit → REQ-pay-a\n- old bug -> skip: bug\n- unmarked\n"})

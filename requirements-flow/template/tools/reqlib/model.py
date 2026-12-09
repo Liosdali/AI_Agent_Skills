@@ -236,9 +236,35 @@ def load_team(repo: Path, req_root: str) -> List[Member]:
     return [Member(r[0], r[1], r[2]) for r in parse_table(_read(repo, req_root, "team.md")) if len(r) >= 3]
 
 
+def _table_header(text: str) -> List[str]:
+    """Lower-cased header cells of the first Markdown table: the '|' line right above the '|---|' line."""
+    prev = ""
+    for line in text.split("\n"):
+        s = line.strip()
+        if re.match(r"^\|[\s:|-]+\|?$", s) and "-" in s:
+            return [c.strip().lower() for c in prev.strip("|").split("|")] if prev.startswith("|") else []
+        prev = s
+    return []
+
+
+def _glossary_rows(repo: Path, req_root: str) -> Tuple[List[str], List[List[str]]]:
+    text = _read(repo, req_root, "glossary.md")
+    return _table_header(text), parse_table(text)
+
+
 def load_glossary(repo: Path, req_root: str) -> Dict[str, List[str]]:
-    return {r[0]: [w.strip() for w in r[1].split(",") if w.strip()]
-            for r in parse_table(_read(repo, req_root, "glossary.md")) if len(r) >= 2}
+    """term -> forbidden words. The forbidden column is found by its header, so a 'definition' column may sit
+    between; a table without such a header keeps the old layout (term, forbidden)."""
+    header, rows = _glossary_rows(repo, req_root)
+    col = next((i for i, h in enumerate(header) if h.startswith("forbidden")), 1)
+    return {r[0]: [w.strip() for w in r[col].split(",") if w.strip()] for r in rows if len(r) > col and r[0]}
+
+
+def load_terms(repo: Path, req_root: str) -> Dict[str, str]:
+    """term -> definition ('' when the glossary has no definition column or the cell is empty)."""
+    header, rows = _glossary_rows(repo, req_root)
+    col = next((i for i, h in enumerate(header) if h.startswith("definition")), None)
+    return {r[0]: (r[col] if col is not None and len(r) > col else "") for r in rows if r and r[0]}
 
 
 def load_config(repo: Path, req_root: str) -> dict:
@@ -253,6 +279,14 @@ def load_config(repo: Path, req_root: str) -> dict:
 def load_smells(repo: Path, req_root: str, lang: str) -> List[str]:
     return [l.strip() for l in _read(repo, req_root, "smells-%s.txt" % lang).split("\n")
             if l.strip() and not l.strip().startswith("#")]
+
+
+def load_absolutes(repo: Path, req_root: str, lang: str) -> List[str]:
+    """Absolute terms such as 'always'. The list is optional: a repo installed before it existed has none."""
+    name = "absolutes-%s.txt" % lang
+    if not (Path(repo) / _join(req_root, name)).is_file():
+        return []
+    return [l.strip() for l in _read(repo, req_root, name).split("\n") if l.strip() and not l.strip().startswith("#")]
 
 
 def fold(text: str, lang: str) -> str:

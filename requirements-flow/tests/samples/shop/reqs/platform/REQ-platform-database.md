@@ -18,10 +18,9 @@ review_by:
 The system shall store orders in PostgreSQL 16.
 
 ## Rationale
+The team fixed one database for orders in the first release.
 
 ## Acceptance criteria
 - [AC1] Given a new order, when it is saved, then a row exists in the orders table of a PostgreSQL 16 database. (test: integration)
-
-## Open questions
 
 ## Assumptions

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: review
+description: Calibration for req-check. Four draft requirements with three planted defects and one clean requirement; the review must find the defects, quote them, leave the clean one alone and decide nothing.
+tags: [req-check, calibration]
+context:
+  scaffold_script: scaffold.sh

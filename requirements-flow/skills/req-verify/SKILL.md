@@ -53,6 +53,7 @@ Take the requirements in the order of `## Requirements`. Do every check yourself
    - An existing test that the diff changes or deletes needs a reason in this release: it asserted old behaviour that a statement, a criterion or a `## Changes` entry replaces. Note its old and new assertion. A test changed for any other reason, skipped or weakened is drift.
    - Behaviour, options, fields, texts or settings that no requirement of the release states are drift of the release.
 3. List each failing test that carries no marker of this release in the summary.
+4. `## Assumptions`: for each item, say whether the code or the systems you can see confirm it, contradict it or do not show it, with `file:line`. A contradicted assumption goes to Decisions needed, with the requirement's `author:` as owner. Do not class the requirement as drift for it: the code follows the release.
 
 ### 5. Classes
 
@@ -86,6 +87,7 @@ release: <req-root>/releases/<X>.md · code: <code repo> at <commit> · uncommit
 - Trace: <the last line of the trace output>
 - Diff: <start>..<commit>, or not checked: <why>
 - Superseded or cancelled since the release: <ID → the ID that supersedes it, ID cancelled, or none>
+- Assumptions: <ID · the assumption · confirmed, contradicted or not shown, with file:line; or none>
 
 ## Decisions needed
 
@@ -155,4 +157,4 @@ Tell the user, in this order:
 2. The summary counts and the trace output, unchanged.
 3. The decisions needed, with their owners.
 4. The requirements you propose for `done`, and the manual checks a person must confirm first. Ask which to set.
-5. Next steps: `req-implement` for gaps and for drift fixed in code, `req-write` for requirement changes, then `req-verify` again. In the one-repo layout, ask whether to commit the report.
+5. Next step: `req-implement` for gaps and for drift fixed in code, `req-write` for requirement changes, then `req-verify` again. With no drift and no gap: the PR that sets `done` (`req-compare` writes its report). In the one-repo layout, ask whether to commit the report.

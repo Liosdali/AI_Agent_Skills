@@ -1,0 +1,13 @@
+# Mutlak ifadeler. Kontrol bunlarda uyarı verir: yerine koşulu ya da sayıyı yazın.
+her zaman
+hiçbir zaman
+asla
+daima
+tüm durumlarda
+her durumda
+%100
+sıfır hata
+hatasız
+anında
+sınırsız
+kesintisiz

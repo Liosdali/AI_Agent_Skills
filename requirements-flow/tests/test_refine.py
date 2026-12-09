@@ -151,6 +151,25 @@ class RefineChecks(unittest.TestCase):
         m = issues({"refine/pay.md": tree("## N1 \u00b7 A\nquestion: q?\nanswer: x\n")})
         self.assertTrue(has(m, "needs source") and has(m, "needs by") and has(m, "needs children"), m)
 
+    def test_assumption_node_must_show_in_the_requirement(self):
+        node = OK_NODE.replace("source: user", "source: assumption")
+        m = issues({"refine/pay.md": tree(node)})
+        self.assertTrue(has(m, "rests on an assumption (RF-pay N1); list it under '## Assumptions'"), m)
+        m = issues({"refine/pay.md": tree(node),
+                    "reqs/pay/REQ-pay-refund-limit.md": req_text(assumptions="- Refunds are in TRY only.")})
+        self.assertEqual(m, [])
+
+    def test_assumption_in_an_ancestor_counts(self):
+        nodes = ("## N1 · A\nquestion: q?\nanswer: x\nsource: assumption\nby: ayse\nchildren: [N2]\n\n"
+                 "## N2 · B\nparent: N1\nquestion: q?\nanswer: y\nsource: user\nby: ayse\n"
+                 "reqs: [REQ-pay-refund-limit]\n")
+        m = issues({"refine/pay.md": tree(nodes), "reqs/pay/REQ-pay-refund-limit.md": req_text(refine="RF-pay#N2")})
+        self.assertTrue(has(m, "rests on an assumption (RF-pay N1)"), m)
+
+    def test_unknown_source_rejected(self):
+        m = issues({"refine/pay.md": tree(OK_NODE.replace("source: user", "source: guess"))})
+        self.assertTrue(has(m, "needs source: suggestion, user or assumption"), m)
+
     def test_suggestion_must_come_from_options(self):
         node = "## N1 \u00b7 A\nquestion: q?\noptions: %s\nanswer: %s\nsource: suggestion\nby: ayse\nreqs: [REQ-pay-refund-limit]\n"
         m = issues({"refine/pay.md": tree(node % ("[card]", "cash"))})

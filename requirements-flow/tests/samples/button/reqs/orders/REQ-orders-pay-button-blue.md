@@ -25,6 +25,4 @@ The button uses the new brand blue.
 - [AC2] Given an unpaid order, when the Pay now button is shown, then its background colour is #1A73E8. (test: unit)
 - [AC3] Given a paid order, when the user opens the order detail page, then the summary section shows no Pay now button. (test: e2e)
 
-## Open questions
-
 ## Assumptions

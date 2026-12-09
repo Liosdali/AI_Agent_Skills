@@ -1,0 +1,13 @@
+# Absolute terms. The check warns on them: state the condition or the number instead.
+always
+never
+at all times
+in all cases
+in every case
+100%
+zero errors
+error-free
+instantly
+immediately
+unlimited
+uninterrupted

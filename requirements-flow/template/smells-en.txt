@@ -1,20 +1,33 @@
 fast
+quickly
+slow
 appropriate
 adequate
+sufficient
 user-friendly
 easy
+easily
+simple
 flexible
 as needed
 if possible
+where possible
+as much as possible
 etc
 some
 several
+various
 minimal
+optimal
 efficient
 robust
-quickly
+powerful
+seamless
+intuitive
+modern
 normally
 usually
+sometimes
 approximately
-sufficient
 reasonable
+timely
