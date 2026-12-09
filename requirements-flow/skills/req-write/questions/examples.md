@@ -14,7 +14,7 @@ But: "Flight TK1923 is already on the map. Someone adds TK1923 again. What must 
 
 ## Situations to cover
 
-Go through the list for each rule. Skip a situation that cannot happen here, and skip one whose answer would not change what gets built.
+Go through the list for each rule. Skip a situation that cannot happen here, and skip one whose answer would not change what gets built. A round has at most four questions (`SKILL.md` step 6.2): take the situations in which a wrong answer costs the most first.
 
 | Situation | Example question (a refund) |
 |---|---|

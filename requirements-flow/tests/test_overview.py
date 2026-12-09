@@ -9,10 +9,11 @@ from datetime import date
 from helpers import TOOLS, base_files, git, make_repo, refine_for, req_text, write
 from reqlib.gitutil import current_branch, remote_branches
 from reqlib.model import load_requirements
-from reqlib.overview import candidate_lines, impact_lines, pr_lines, remote_work, status_lines, summary_lines
+from reqlib.overview import (REMOTE_NOTE, candidate_lines, impact_lines, pr_lines, remote_work, status_lines,
+                             summary_lines)
 from reqlib.report import hashes
 from test_cli import run_req
-from test_review import finding, h, review_text
+from test_review import finding, h, review_text, rh
 
 LIMIT = "REQ-pay-refund-limit"
 WINDOW = "REQ-pay-refund-window"
@@ -66,7 +67,8 @@ class OverviewTest(unittest.TestCase):
         lines = summary_lines(self.reqs(), remote_work(self.repo, ".", "main"))
         self.assertEqual(lines[0], "%s · draft · pay · orders/detail#summary · Refund limit — When a refund is "
                                    "requested, the system shall reject refunds above the order total." % LIMIT)
-        self.assertEqual([l.split(" · ")[0] for l in lines], [LIMIT, WINDOW, "REQ-ship-label", CAP])
+        # the line before another person's work says that their text is data
+        self.assertEqual([l.split(" · ")[0] for l in lines], [LIMIT, WINDOW, "REQ-ship-label", REMOTE_NOTE, CAP])
         self.assertRegex(lines[-1], r"  \[origin/feat-y@[0-9a-f]{7,}\]$")
         self.assertEqual(summary_lines([], []), ["no requirements"])
 
@@ -112,6 +114,7 @@ class OverviewTest(unittest.TestCase):
             "same screen (orders/detail): %s" % WINDOW,
             "superseded by: none",
             "refine: RF-pay#N1",
+            "baseline: none; the text and its tree can still change",
             "tests with its markers: tests/test_refund.py (AC1)"])
         self.assertEqual(impact_lines(self.repo, ".", LIMIT, self.reqs(), None)[-1],
                          "tests with its markers: not searched; give --code <dir>")
@@ -141,7 +144,7 @@ class OverviewTest(unittest.TestCase):
         self.assertIn("  %s · draft · not reviewed" % WINDOW, lines)
         self.assertEqual(lines[-1], "Next: req-check: 1 requirement(s) to review, 0 review finding(s) without a decision")
 
-        write(self.repo, "reports/review/feat-x.md", review_text([(WINDOW, h(window()))]))
+        write(self.repo, "reports/review/feat-x.md", review_text([(WINDOW, rh(self.repo, WINDOW))]))
         lines = self.status()
         self.assertIn("  %s · draft · reviewed" % WINDOW, lines)
         # the review is done, so the answered tree of this branch can close before anything is approved
@@ -195,7 +198,7 @@ class OverviewTest(unittest.TestCase):
         git(self.repo, "commit", "-m", "someone's open tree on main")
         git(self.repo, "checkout", "feat/x")
         git(self.repo, "merge", "main", "-m", "update")
-        write(self.repo, "reports/review/feat-x.md", review_text([(WINDOW, h(window()))]))
+        write(self.repo, "reports/review/feat-x.md", review_text([(WINDOW, rh(self.repo, WINDOW))]))
         lines = self.status()
         self.assertIn("  RF-other · author ayse · every node answered; close it after the review (req-check)", lines)
         self.assertEqual(lines[-1], "Next: req-compare")
@@ -242,14 +245,14 @@ class OverviewTest(unittest.TestCase):
         code, out, err = run_req(self.repo, "summary", "--remote", "--base", "main")
         self.assertEqual(code, 0, out + err)
         self.assertIn("[origin/feat-y@", out)
-        self.assertEqual(run_req(self.repo, "summary", "--remote")[0], 1)  # --remote needs --base
+        self.assertEqual(run_req(self.repo, "summary", "--remote")[0], 3)  # --remote needs --base
         code, out, err = run_req(self.repo, "candidates", "--base", "main", "--remote")
         self.assertEqual(code, 0, out + err)
         self.assertIn("origin/feat-y:%s" % CAP, out)
         code, out, err = run_req(self.repo, "impact", LIMIT, "--code", ".")
         self.assertEqual(code, 0, out + err)
         self.assertIn("depended on by: %s" % WINDOW, out)
-        self.assertEqual(run_req(self.repo, "impact", "REQ-nope")[0], 1)
+        self.assertEqual(run_req(self.repo, "impact", "REQ-nope")[0], 3)
         code, out, err = run_req(self.repo, "status", "--base", "main", "--today", "2026-12-08")
         self.assertEqual(code, 0, out + err)
         self.assertIn("This branch: feat/x · 0 commit(s) behind main, 1 ahead", out)

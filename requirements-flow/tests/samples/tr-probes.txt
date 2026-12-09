@@ -1,0 +1,68 @@
+# Turkish probes for the word checks and the modal check. ../test_turkish.py reads this file.
+# One probe per line: <listed words the check must report, or -> | <yes or no: a predicate with -meli/-malı> | <statement>
+# The lists are the kit's own: template/smells-tr.txt and template/absolutes-tr.txt.
+# These are hand-written sentences, not a corpus. They measure whether the endings are handled, not how the lists
+# behave on a real project. Add a line when a real requirement is missed or wrongly reported.
+
+# --- a listed word with an ending that keeps its sense: the check must find it
+hızlı | no | Sistem hızlıdır.
+uygun | yes | Rapor uygunsa, sistem raporu göndermelidir.
+verimli | no | Arama verimlidir.
+kolay | no | Arayüz kolaydır.
+hızlı | no | Sistem hızlıysa, kullanıcı beklemez.
+basit | yes | Sistem raporu basitçe göstermelidir.
+gerekli | yes | Sistem gerekliyse yedek almalıdır.
+sağlam | no | Bağlantı sağlamdır.
+sağlam | no | Sistemin temeli sağlamdır.
+esnek | yes | Kurallar esnekken sistem değişikliği kaydetmelidir.
+makul | no | Yanıt süresi makuldür.
+hatasız | no | Sistem hatasızdır.
+modern | no | Ekran modernse kullanıcı memnundur.
+çabuk | no | İşlem çabuktur.
+güçlü | no | Sistem güçlüdür.
+yeterli | yes | Disk alanı yeterliyse sistem uyarı vermemelidir.
+etkin | yes | Sistem etkince çalışmalıdır.
+kesintisiz | no | Hizmet kesintisizdir.
+
+# --- a listed word as it stands, also in capitals and as a phrase
+hızlı | yes | Sistem HIZLI yanıt vermelidir.
+kullanıcı dostu | yes | Sistem kullanıcı dostu bir ekran göstermelidir.
+her zaman | yes | Sistem her zaman kayıt tutmalıdır.
+kısa sürede | yes | Sistem kısa sürede yanıt vermelidir.
+mümkünse | yes | Sistem mümkünse önbelleği kullanmalıdır.
+hızlıca | yes | Sistem hızlıca yanıt vermelidir.
+sezgisel | yes | Sistem sezgisel menüyü açmalıdır
+yaklaşık | yes | Sistem yaklaşık değeri hesaplamalıdır.
+
+# --- the five words that 2.6.0 adds to the lists
+hemen | yes | Sistem siparişi hemen onaylamalıdır.
+derhal | yes | Sistem bildirimi derhal göndermelidir.
+bazen | yes | Sistem bazen uyarı göstermelidir.
+ilgili | yes | Sistem ilgili kayıtları göstermelidir.
+gerekli | yes | Sistem gerekli alanları doğrulamalıdır.
+
+# --- another word that only starts like a listed one: the check must stay silent
+- | yes | Sistem erişim sağlamalıdır.
+- | yes | Sistem etkinlik kaydını saklamalıdır.
+- | yes | Sistem uygulama sürümünü göstermelidir.
+- | yes | Sistem işlemi hızlandırmalıdır.
+- | yes | Sistem girişi kolaylaştırmalıdır.
+- | yes | Sistem basitleştirilmiş raporu göstermelidir.
+- | yes | Sistem yeterlilik belgesini saklamalıdır.
+- | yes | Sistem esneklik ayarını kaydetmelidir.
+- | yes | Sistem bazıları için indirim uygulamalıdır.
+- | yes | Sistem güçlükle karşılaşan kullanıcıya yardım sayfasını göstermelidir.
+- | yes | Sistem ilgilileri bilgilendirmelidir.
+- | yes | Sistem gereklilik listesini göstermelidir.
+- | yes | Sistem kolaylık ayarlarını göstermelidir.
+- | yes | Sistem verimlilik raporunu göstermelidir.
+
+# --- no listed word; the predicate decides
+- | yes | Sistem ödeme temeli üzerinde çalışmalıdır.
+- | yes | Sistem 30 gün sonra iadeyi reddetmelidir.
+- | yes | Sipariş ödendiğinde, sistem "Ödemeniz alındı" mesajını göstermelidir.
+- | yes | Eğer kart reddedilirse, sistem "Kartınız reddedildi" mesajını göstermelidir.
+- | yes | Kullanıcılar onay vermelidirler.
+- | yes | Sistem toplamı göstermeli.
+- | no | Sistem toplamı gösterir.
+- | no | Kalemli çizim temeli oluşturur.

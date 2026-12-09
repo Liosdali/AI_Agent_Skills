@@ -1,2 +1,3 @@
 #!/bin/sh
-exec sh tools/req.sh check
+# Checks the files as they are in the index: what this commit will hold, not what the working tree holds.
+exec sh tools/req.sh check --staged

@@ -1,7 +1,7 @@
 ---
 max_turns: 80
 timeout_seconds: 1200
-runs: 1
+runs: 3
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
 append_system_prompt: |
   This is an automated test. No human can answer, and the AskUserQuestion tool is not available. The user message ends with an "Author script" that holds the user's replies. Treat each script line as the reply of the user to the matching kind of question or approval request, and still follow the skill in full. Do not commit.

@@ -33,6 +33,9 @@ kısa sürede
 zamanında
 normalde
 genellikle
+bazen
 çoğunlukla
 yaklaşık
 makul
+gerekli
+ilgili

@@ -47,7 +47,7 @@ class PureTests(unittest.TestCase):
         self.assertNotEqual(set_hash({"a": b"x"}), set_hash({"b": b"x"}))
 
     def test_report_name(self):
-        self.assertEqual(report_name("feat/pay-refund"), "feat-pay-refund.md")
+        self.assertEqual(report_name("feat/pay-refund"), "feat~pay-refund.md")
 
     def test_parse_report_findings(self):
         r = parse_report(REPORT_TWO_FINDINGS)

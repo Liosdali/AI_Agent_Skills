@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: lane
+description: A one-line change to a baselined requirement goes through the whole flow in the small-change lane. The run is measured. Targets - at most 8 numbered questions, and the release file on the same branch as the requirement.
+tags: [req-flow, req-write, lane]
+context:
+  scaffold_script: scaffold.sh

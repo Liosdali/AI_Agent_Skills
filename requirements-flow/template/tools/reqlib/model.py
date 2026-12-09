@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 
 class ParseError(Exception):
@@ -22,6 +22,8 @@ def read_text(path: Path) -> str:
         return Path(path).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
     except UnicodeDecodeError as e:
         raise ParseError("not valid UTF-8 (byte %d); save the file as UTF-8" % e.start)
+    except OSError as e:  # a missing or unreadable file is a finding, not a crash (the hook must not fail open)
+        raise ParseError("cannot be read (%s)" % (e.strerror or type(e).__name__))
 
 
 def _unquote(s: str) -> str:
@@ -69,10 +71,12 @@ def split_list(raw: str) -> List[str]:
 
 
 def _cut_comment(raw: str) -> str:
+    """Drop a trailing comment. A comment is '#' with white space on both sides (or at the end of the line),
+    outside quotes. A '#' right before a character is data: 'bug #12', 'blue #1A73E8', 'x.md#L3'."""
     raw = " " + raw
     in_list = raw.strip().startswith("[")
     for i, ch in _unquoted_positions(raw, in_list):
-        if ch == "#" and raw[i - 1].isspace():
+        if ch == "#" and raw[i - 1].isspace() and (i + 1 == len(raw) or raw[i + 1].isspace()):
             return raw[:i].strip()
     return raw.strip()
 
@@ -106,12 +110,16 @@ def parse_frontmatter(text: str) -> Tuple[dict, str]:
     return fm, "\n".join(lines[end + 1:])
 
 
-def parse_sections(body: str) -> Dict[str, str]:
+def parse_sections(body: str, strict: bool = False) -> Dict[str, str]:
+    """The '## <name>' sections of a body. strict: a name used twice is a ParseError. Without it the last one
+    wins; text read from git history is parsed that way, it was checked when it was written."""
     out: Dict[str, List[str]] = {}
     cur = None
     for line in body.split("\n"):
         if line.startswith("## "):
             cur = line[3:].strip()
+            if strict and cur in out:
+                raise ParseError("section '## %s' is there twice; keep one" % cur)
             out[cur] = []
         elif cur is not None:
             out[cur].append(line)
@@ -120,6 +128,17 @@ def parse_sections(body: str) -> Dict[str, str]:
 
 def list_items(section: str) -> List[str]:
     return [l[2:].strip() for l in section.split("\n") if l.startswith("- ")]
+
+
+RELEASE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")  # also keeps the output path inside releases/
+_DIGITS = re.compile(r"(\d+)")
+
+
+def release_key(name: str):
+    """Sort key for release names. Digit runs compare as numbers, so v9 comes before v10 and 2026-S9 before
+    2026-S10; letters compare without case. Every place that orders releases uses this key."""
+    parts = [p for p in _DIGITS.split(name.casefold()) if p]
+    return [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in parts], name
 
 
 TEST_LAYERS = ("unit", "integration", "e2e", "manual")
@@ -172,12 +191,19 @@ class Requirement:
     supersedes = property(lambda s: s._s("supersedes"))
     review_by = property(lambda s: s._s("review_by"))
     size = property(lambda s: s._s("size"))
+    risk = property(lambda s: s._s("risk"))
     refine = property(lambda s: s._s("refine"))
     screen = property(lambda s: s._s("screen"))
 
     @property
     def depends_on(self) -> List[str]:
         v = self.fields.get("depends_on", [])
+        return v if isinstance(v, list) else ([v] if v else [])
+
+    @property
+    def carried_from(self) -> List[str]:
+        """The releases this requirement left without being delivered, the earliest first."""
+        v = self.fields.get("carried_from", [])
         return v if isinstance(v, list) else ([v] if v else [])
 
 
@@ -195,10 +221,11 @@ def load_requirements(repo: Path, req_root: str) -> Tuple[List[Requirement], Lis
         rel = p.relative_to(repo).as_posix()
         try:
             fm, body = parse_frontmatter(read_text(p))
+            sections = parse_sections(body, strict=True)
         except ParseError as e:
             issues.append(Issue("error", rel, str(e)))
             continue
-        reqs.append(Requirement(rel, fm, parse_sections(body)))
+        reqs.append(Requirement(rel, fm, sections))
     return reqs, issues
 
 
@@ -207,14 +234,24 @@ class Member:
     handle: str
     name: str
     email: str
+    aliases: Tuple[str, ...] = ()  # other e-mail addresses of the same person, such as a host's noreply address
+    role: str = ""  # '' or 'member': votes, approves, decides. 'stakeholder': owns and answers questions only
+
+    def emails(self) -> List[str]:
+        """Every e-mail address that counts as this person's, lower-cased."""
+        return [e.lower() for e in (self.email,) + tuple(self.aliases) if e]
 
 
 def parse_table(text: str) -> List[List[str]]:
+    """Body rows of the first Markdown table. A later table in the same file is not read: a second table in
+    team.md must not add members."""
     rows: List[List[str]] = []
     seen = False
     for line in text.split("\n"):
         s = line.strip()
         if not s.startswith("|"):
+            if seen:
+                break
             continue
         if re.match(r"^\|[\s:|-]+\|?$", s) and "-" in s:
             seen = True
@@ -232,8 +269,50 @@ def _read(repo: Path, req_root: str, name: str) -> str:
         raise ParseError("%s: %s" % (rel, e))
 
 
+ROLES = ("", "member", "stakeholder")
+
+
+def parse_team(text: str) -> List[Member]:
+    """The rows of team.md: handle, name, email, and two optional columns that are found by their header:
+    'aliases' (further e-mail addresses of the person, separated by spaces or commas) and 'role'. A table
+    without a 'role' header keeps the old reading: the fourth column is 'aliases'."""
+    head = _table_header(text)
+    ai = head.index("aliases") if "aliases" in head else (None if "role" in head else 3)
+    ri = head.index("role") if "role" in head else None
+    out: List[Member] = []
+    for r in parse_table(text):
+        if len(r) < 3:
+            continue
+        aliases = tuple(a for a in re.split(r"[\s,;]+", r[ai]) if a) if ai is not None and len(r) > ai else ()
+        role = r[ri].strip().lower() if ri is not None and len(r) > ri else ""
+        out.append(Member(r[0], r[1], r[2], aliases, role))
+    return out
+
+
+def deciders(team: Sequence[Member]) -> List[Member]:
+    """The members who vote, approve and decide: everyone in team.md but the stakeholders. A stakeholder is
+    asked and answers; the team decides."""
+    return [m for m in team if m.role != "stakeholder"]
+
+
 def load_team(repo: Path, req_root: str) -> List[Member]:
-    return [Member(r[0], r[1], r[2]) for r in parse_table(_read(repo, req_root, "team.md")) if len(r) >= 3]
+    return parse_team(_read(repo, req_root, "team.md"))
+
+
+def team_issues(team: List[Member], req_root: str) -> List[Issue]:
+    """A vote, a decision record and an approval are tied to a person by an e-mail address, so one address
+    belongs to one handle."""
+    owner: Dict[str, str] = {}
+    issues: List[Issue] = []
+    for m in team:
+        if m.role not in ROLES:
+            issues.append(Issue("error", _join(req_root, "team.md"), "role '%s' of %s must be member or "
+                                "stakeholder; an empty cell means member" % (m.role, m.handle)))
+        for e in m.emails():
+            if owner.setdefault(e, m.handle) != m.handle:
+                issues.append(Issue("error", _join(req_root, "team.md"), "%s and %s share the e-mail address %s; "
+                                    "one address belongs to one person" % (owner[e], m.handle, e)))
+    return issues
 
 
 def _table_header(text: str) -> List[str]:
@@ -267,17 +346,58 @@ def load_terms(repo: Path, req_root: str) -> Dict[str, str]:
     return {r[0]: (r[col] if col is not None and len(r) > col else "") for r in rows if r and r[0]}
 
 
-def load_config(repo: Path, req_root: str) -> dict:
+def parse_config(text: str) -> dict:
     out = {}
-    for line in _read(repo, req_root, "req.config").split("\n"):
+    for line in text.split("\n"):
         k, sep, v = line.partition(":")
         if sep and k.strip() and not k.strip().startswith("#"):
-            out[k.strip()] = v.strip()
+            out[k.strip()] = _cut_comment(v)  # 'lang: tr  # Turkish' is 'tr'
+    return out
+
+
+def load_config(repo: Path, req_root: str) -> dict:
+    return parse_config(_read(repo, req_root, "req.config"))
+
+
+MODES = ("team", "solo")
+RISKS = ("low", "normal", "high")
+
+
+def config_mode(cfg: dict) -> str:
+    """'solo' or 'team'. A repo installed before 2.3.0 has no mode: line; it is a team repo."""
+    return "solo" if cfg.get("mode") == "solo" else "team"
+
+
+VOTE_IDENTITIES = ("email", "committer", "signed")
+
+
+def config_issues(cfg: dict, req_root: str, team: Sequence[Member] = ()) -> List[Issue]:
+    where = _join(req_root, "req.config")
+    out: List[Issue] = []
+    mode = cfg.get("mode")
+    if mode is not None and mode not in MODES:
+        out.append(Issue("error", where, "mode '%s' must be team or solo" % mode))
+    identity = cfg.get("vote_identity")
+    if identity is not None and identity not in VOTE_IDENTITIES:
+        out.append(Issue("error", where, "vote_identity '%s' must be email, committer or signed" % identity))
+    days = cfg.get("vote_days")
+    if days is not None and not (days.isdigit() and int(days) > 0):
+        out.append(Issue("error", where, "vote_days '%s' must be a number of business days, 1 or more" % days))
+    decider = cfg.get("decider")
+    if decider and team and decider not in [m.handle for m in team]:
+        out.append(Issue("error", where, "decider '%s' is not a handle in team.md" % decider))
+    elif decider and team and decider not in [m.handle for m in deciders(team)]:
+        out.append(Issue("error", where, "decider '%s' is a stakeholder in team.md; a stakeholder answers "
+                         "questions and does not decide" % decider))
     return out
 
 
 def load_smells(repo: Path, req_root: str, lang: str) -> List[str]:
-    return [l.strip() for l in _read(repo, req_root, "smells-%s.txt" % lang).split("\n")
+    name = "smells-%s.txt" % lang
+    if not re.match(r"^[a-z]{2,8}$", lang) or not (Path(repo) / _join(req_root, name)).is_file():
+        raise ParseError("%s: lang '%s' has no word list %s" % (_join(req_root, "req.config"), lang,
+                                                              _join(req_root, name)))
+    return [l.strip() for l in _read(repo, req_root, name).split("\n")
             if l.strip() and not l.strip().startswith("#")]
 
 
@@ -287,6 +407,72 @@ def load_absolutes(repo: Path, req_root: str, lang: str) -> List[str]:
     if not (Path(repo) / _join(req_root, name)).is_file():
         return []
     return [l.strip() for l in _read(repo, req_root, name).split("\n") if l.strip() and not l.strip().startswith("#")]
+
+
+ACCEPTED = "accepted.md"
+_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+@dataclass
+class Accepted:
+    """A row of accepted.md: a warning of the check, or a finding of the review ('review: <criterion>'), that a
+    person read and accepted for one requirement, one area or everything."""
+    what: str
+    where: str
+    reason: str
+    by: str
+    date: str
+
+    def fits(self, r: "Requirement") -> bool:
+        return self.where == "all" or self.where == r.id or self.where == "area: " + r.area
+
+
+def load_accepted(repo: Path, req_root: str) -> List[Accepted]:
+    """The rows of <req-root>/accepted.md; the file is optional."""
+    if not (Path(repo) / _join(req_root, ACCEPTED)).is_file():
+        return []
+    return [Accepted(*(c.strip() for c in (r + [""] * 5)[:5])) for r in parse_table(_read(repo, req_root, ACCEPTED))]
+
+
+def accepted_issues(rows: List[Accepted], reqs: List["Requirement"], team: Sequence[Member],
+                    req_root: str) -> List[Issue]:
+    """A row silences a warning, so it says exactly which one, where, why, and who decided it."""
+    rel = _join(req_root, ACCEPTED)
+    ids, areas, handles = {r.id for r in reqs}, {r.area for r in reqs}, {m.handle for m in team}
+    out: List[Issue] = []
+    for n, a in enumerate(rows, start=1):
+        def err(msg: str) -> None:
+            out.append(Issue("error", rel, "row %d: %s" % (n, msg)))
+        if len(a.what) < 8:
+            err("what '%s' is too short: copy the warning text, at least up to the word it names "
+                "(vague word 'fast'), or write 'review: <criterion>'" % a.what)
+        if not (a.where == "all" or a.where in ids or (a.where.startswith("area: ") and a.where[6:] in areas)):
+            err("where '%s' must be a requirement ID, 'area: <area>' or 'all'" % a.where)
+        if len(a.reason.split()) < 2:
+            err("reason '%s': say in words why the warning does not apply" % a.reason)
+        if a.by not in handles:
+            err("by '%s' is not in team.md" % a.by)
+        if not _ISO.match(a.date):
+            err("date '%s' must be YYYY-MM-DD" % a.date)
+    return out
+
+
+def drop_accepted(issues: List[Issue], rows: List[Accepted],
+                  reqs: List["Requirement"]) -> Tuple[List[Issue], int]:
+    """(the issues without the warnings that a row of accepted.md accepts, how many were dropped). Only warnings
+    on a requirement file are dropped, never an error: a row accepts a warning whose text starts with its 'what'."""
+    if not rows:
+        return issues, 0
+    by_path = {r.path: r for r in reqs}
+    kept: List[Issue] = []
+    for i in issues:
+        r = by_path.get(i.where)
+        if i.level == "warning" and r is not None and any(
+                not a.what.startswith("review:") and len(a.what) >= 8 and i.message.startswith(a.what) and a.fits(r)
+                for a in rows):
+            continue
+        kept.append(i)
+    return kept, len(issues) - len(kept)
 
 
 def fold(text: str, lang: str) -> str:

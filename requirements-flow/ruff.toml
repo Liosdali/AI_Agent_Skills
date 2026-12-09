@@ -1,0 +1,8 @@
+# The lint gate of the kit's own pipeline: names that are not used or not defined, and syntax errors.
+# Style rules are not gated. Run from this folder: python -m ruff check .
+target-version = "py38"
+line-length = 120
+extend-exclude = ["tests/samples", "tests/evals"]
+
+[lint]
+select = ["F", "E9"]

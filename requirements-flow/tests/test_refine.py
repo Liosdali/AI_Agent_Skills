@@ -426,16 +426,24 @@ class TeamNodes(unittest.TestCase):
 
     def test_empty_answer_line_is_an_error(self):
         from reqlib.refine import node_status
-        both = [("ayse", "#1A73E8", "user"), ("mehmet", "#FF0000", "user")]  # unquoted: '#' starts a comment
+        both = [("ayse", "# later", "user"), ("mehmet", '""', "user")]  # a comment only, and an empty text
         n = parse_refine("refine/pay.md", tree(team_node(answers=both))).node("N1")
         self.assertEqual(node_status(n), "unanswered")
         m = team_issues(team_node(answers=both))
         self.assertTrue(has(m, "answer from ayse is empty") and has(m, "answer from mehmet is empty"), m)
-        m = team_issues(team_node(answers=[("ayse", "#1A73E8", "suggestion")]))
+        m = team_issues(team_node(answers=[("ayse", "# later", "suggestion")]))
         self.assertTrue(has(m, "answer from ayse is empty"), m)
         m = team_issues(team_node(policy="all", answer="a",
                                   answers=[("ayse", "a", "user"), ("mehmet", '""', "user")]))
         self.assertTrue(has(m, "policy is not met") and not has(m, "answers differ"), m)
+
+    def test_a_colour_code_needs_no_quotes(self):
+        """'#' right before a character is data: the two answers are read in full, and they differ."""
+        from reqlib.refine import node_status
+        both = [("ayse", "#1A73E8", "user"), ("mehmet", "#FF0000", "user")]
+        n = parse_refine("refine/pay.md", tree(team_node(answers=both))).node("N1")
+        self.assertEqual([a.norm for a in n.answers], ["#1A73E8", "#FF0000"])
+        self.assertEqual(node_status(n), "disagreed")
 
     def test_agreed_answer_must_match(self):
         two = [("ayse", "a, b", "user"), ("mehmet", " a, b ", "user")]

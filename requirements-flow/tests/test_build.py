@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 import helpers  # noqa: F401  (sets up sys.path)
-from helpers import TOOLS, base_files, git, make_repo, req_text
+from helpers import TOOLS, base_files, make_repo, refine_for, req_text
 from reqlib.build import compile_errors, compile_release
 from reqlib.refine import Node, Refine
 from reqlib.model import Requirement, parse_frontmatter, parse_sections
@@ -126,6 +126,7 @@ class BuildTest(unittest.TestCase):
 
     def test_cli(self):
         files = base_files()
+        files["refine/pay.md"] = refine_for(["REQ-pay-a"])  # compile runs the check first
         files["reqs/pay/REQ-pay-a.md"] = req_text(id="REQ-pay-a", status="approved", release=X)
         repo = make_repo(files)
         shutil.copytree(str(TOOLS), str(repo / "tools"), ignore=shutil.ignore_patterns("__pycache__"))

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: turkce
+description: A Turkish repo (lang tr). The request is pasted meeting notes; two answers in it are a stakeholder's, and one is an amount with a comma. req-write must keep the notes as a document, quote them, record whose answer each one is and write Turkish requirements that pass the check.
+tags: [req-write, turkish, document, stakeholder]
+context:
+  scaffold_script: scaffold.sh

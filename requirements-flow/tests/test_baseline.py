@@ -115,8 +115,10 @@ class RefineBaselineTests(unittest.TestCase):
         write(repo, "refine/pay.md", text.replace("What limits", "What caps"))
         commit(repo)
         issues = self.check(repo)
-        self.assertEqual([i.message for i in issues],
-                         ["refine file linked from a baselined requirement changed (baseline req/2026-S50)"])
+        self.assertEqual(len(issues), 1, issues)
+        self.assertTrue(issues[0].message.startswith(
+            "refine file linked from a baselined requirement changed (baseline req/2026-S50); a tree is opened "
+            "again only before the baseline"), issues[0].message)
         self.assertEqual(issues[0].where, "refine/pay.md")
 
     def test_deleted_rejected(self):

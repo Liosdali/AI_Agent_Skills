@@ -18,7 +18,7 @@ review_by:
 The system shall take card payments through Stripe.
 
 ## Rationale
-The team chose one card provider for the first release, so that checkout has one integration to build and test.
+Users pay online without calling us. One card provider gives checkout one integration to build and test in the first release.
 
 ## Acceptance criteria
 - [AC1] Given a valid card, when the user pays an order, then the charge is created through the Stripe API. (test: integration)

@@ -6,4 +6,4 @@ for cmd in "python3" "python" "py -3"; do
   fi
 done
 echo "Python 3.8+ not found." >&2
-exit 1
+exit 3

@@ -10,6 +10,8 @@ Release: $ARGUMENTS
 
 The release file is your only specification. Build what it states, with its exact values. Do not decide anything it leaves open: stop and report it.
 
+Language: the headings and keys of the implementation log stay as this skill writes them; `req-verify` reads them. The sentences under them are in the language of `lang:` in `<req-root>/req.config`; with `lang: tr`, read `writing-tr.md` in the `req-write` skill folder (next to this skill's folder) first. Copy requirement text, values and UI text from the release file unchanged: a Turkish release gives Turkish UI text, and you do not translate it. Code, test names and markers follow the rules of the code repo. Talk to the user in the language they write in.
+
 ## Steps
 
 ### 1. Find the release file
@@ -19,6 +21,7 @@ The release file is your only specification. Build what it states, with its exac
    - **One repo:** this repo's `AGENTS.md` has a `Requirements root:` line, and this repo holds the code to change. `<req-root>` is that folder (`.` means the repo root). Run every command from the repo root. Trace command: `sh tools/req.sh trace --release <X>`.
    - **Dedicated requirements repo:** the requirements have a repo of their own and the code lives in another. Ask the user for the local path of the repo you are not in, unless the given path already lies in it. Read `<req-root>` from the `Requirements root:` line of the requirements repo's `AGENTS.md`. Write code and run tests in the code repo. Run trace from the requirements repo root, with the absolute path of the code repo: `sh tools/req.sh trace --release <X> --code <code repo>`.
    - If you cannot tell which case applies, ask.
+   - Then run `sh tools/req.sh version --need 2.6.0` from the root of the requirements repo. If it fails, whatever it prints, stop: its `tools/` folder is older than this skill. Tell the user to update it (kit README, "Update an installed repo").
 3. Read `<req-root>/releases/<X>.md`. If it does not exist, stop: the release must be compiled with `req-compile` first. If the requirements repo has no tag `req/<X>`, ask the user whether the release file is merged before you start.
 
 ### 2. Prepare
@@ -30,6 +33,32 @@ The release file is your only specification. Build what it states, with its exac
    - `## Assumptions`: values that nobody confirmed, each with its requirement. Build them as the requirement states them. Do not harden them: keep such a value in one place, so that a later change stays small. An assumption that the code shows to be false is a stop case (section 4).
    - `## Changes`: `<old ID> → <new ID>`. The new requirement replaces the behaviour of the old one.
    - `## Decisions` and `## Revisit`: records for the team. They add no work.
+2a. Start the log before you change anything: `<req-root>/reports/implement/<X>.md` in the requirements repo. `req-verify` reads it, in a later session, so what it needs must be in the file and not in this conversation. When the file exists, this is a later session of the same work: keep its `started at:` line and go on in it.
+
+   ```markdown
+   # Implement <X>
+
+   release: <req-root>/releases/<X>.md · code: <code repo> · started at: <full commit hash of the code repo before the first change> · date: <YYYY-MM-DD>
+
+   ## Requirements
+
+   - <ID> · implemented | stopped | skipped: depends on <ID> | not started · tests: <file:line, ...>
+
+   ## Stopped
+
+   <each stop report of section 4, unchanged; or None>
+
+   ## Changed tests
+
+   - <file:line> · <old assertion> → <new assertion> · <ID>
+
+   ## Failed before the start
+
+   - <test, or None>
+   ```
+
+   Take `started at:` from `git rev-parse HEAD` in the code repo. Update the file after each requirement (step 3.10) and at each stop. An empty section says `None`.
+2b. A plan is optional. Write one when the release has more than five requirements, or when the user asks: `<req-root>/reports/plan/<X>.md`. For each requirement in the order of the release: the files it will touch, the test file and layer for each criterion, and each stop case you can already see. A plan decides nothing that the release leaves open: an open point in it is a stop report, not a choice. Show the plan to the user and go on after they agree.
 3. Run the code repo's tests once before you change anything. If they cannot run at all (the build fails, a tool is missing), stop and ask the user before you write anything. Note each test that already fails, except tests that carry a marker of this release: those are this release's own work (step 2.4). Do not fix the noted tests; report them.
 4. Run the trace command for the whole release once. It exits 1 while criteria are missing; that is expected now. Tests that already carry this release's markers are this release's own work, for example from an earlier session. For each requirement with such tests, run them and check that each one tests its criterion. If every non-manual criterion is covered and its tests pass, go on to the next requirement. Otherwise the requirement is not done: do step 3 for it, and keep the marked tests that check their criterion. A drift entry from a `req-verify` report, which the person chose to fix in code, reopens step 3 for its requirement even when its marked tests pass. For a release-level entry, remove the code that no requirement states. This never applies to tests: for a test the entry names as changed or weakened, restore its old assertion.
 
@@ -52,8 +81,8 @@ Take the requirements in the order of `## Requirements`. Finish one before you s
    - It carries another requirement's marker, and `## Changes` lists `<that ID> → <ID>`. If the test now checks one of this requirement's criteria, replace the old marker with this requirement's marker. Otherwise remove the old marker: the superseded requirement loses that coverage, as expected.
    Change the test's assertion to the new behaviour. Give it this requirement's marker if it now checks one of its criteria. Note each changed test with its old and new assertion. Change no other existing test.
 8. Run the code repo's full test command and the other checks its rules name. Every test must pass, except the ones that failed before you started and the tests of a requirement you stopped on.
-9. Run the trace command with `--id <ID>`. Each criterion that is not `manual` must list a file, and the exit code must be 0. A `missing` line means the marker is absent or misspelled, or the test is not written yet. Fix the test; never add a marker on its own.
-10. Tell the user in one or two lines: the requirement, the files changed, the test result and the trace lines. Add each existing test you changed, with its old and new assertion.
+9. Run the trace command with `--id <ID>`. Each criterion that is not `manual` must list a file, and the exit code must be 0. A `missing` line means the marker is absent or misspelled, or the test is not written yet. Fix the test; never add a marker on its own. An `orphan:` line names a marker that points at no criterion (a wrong ID or a wrong `AC` number): correct the marker. Markers in documents (`.md`, `.rst`, `.adoc`) and in binary files do not count; a marker belongs in a test.
+10. Update the log (step 2.2a): the requirement's line, each test you changed and each stop. Tell the user in one or two lines: the requirement, the files changed, the test result and the trace lines. Add each existing test you changed, with its old and new assertion.
 
 Marker examples (the ID is a sample):
 
@@ -100,12 +129,12 @@ When you stop:
 ### 5. End of the release
 
 1. Run the code repo's full test command.
-2. Run the trace command for the whole release, without `--id`.
+2. Run the trace command for the whole release, without `--id`. When the test command can write its results as JUnit XML (pytest `--junitxml=<file>`, Jest with `jest-junit`, Maven and Gradle write it for every run, Go through `gotestsum --junitfile <file>`), write them and add `--results <file or folder>`: then a criterion counts as covered only when its marked test ran and passed, and a test that was skipped or is not in the results shows on its line.
 3. Give the result below. Ask whether to commit.
 
 ## Do not
 
-- Edit requirement files, refine files, inbox files or the release file. Do not change a requirement's `status:`; `req-verify` proposes `done`.
+- Edit requirement files, refine files, inbox files or the release file. The log and the plan under `<req-root>/reports/` are the only files you write in the requirements repo. Do not change a requirement's `status:`; `req-verify` proposes `done`.
 - Decide an open point in code, or use a value the release file does not give.
 - Build an item under `## Out of scope`, even in part.
 - Add behaviour, options or text that no requirement states.
@@ -126,5 +155,5 @@ End with this summary, in this order:
 4. Changed tests: each existing test you changed, with its old and new assertion and the requirement that replaced the behaviour.
 5. Stopped: each stop report, and the requirements you skipped because they depend on a stopped one.
 6. Manual checks: each `manual` criterion as `<ID>#AC<n>` with its text, for a person to check.
-7. Files changed.
+7. Files changed, and the path of the log.
 8. Next step: `req-write` for each stop report (the user takes it there); otherwise `req-verify` for this release, in a fresh session, so that the check does not rest on what this session believes it built.

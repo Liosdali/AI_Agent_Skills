@@ -14,9 +14,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+      - name: Tools of the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}  # through the environment: a branch name is never pasted into the script
+        # A pull request is checked with the tools of its base branch, so it cannot change its own judge.
+        # A push, and the first pull request that brings the kit into the repo, run the tools they hold.
+        run: |
+          req="tools/req.sh"
+          if [ -n "$BASE_REF" ] && git cat-file -e "origin/$BASE_REF:tools/req.py" 2>/dev/null; then
+            mkdir -p "$RUNNER_TEMP/base-kit"
+            git archive "origin/$BASE_REF" tools | tar -x -C "$RUNNER_TEMP/base-kit"
+            req="$RUNNER_TEMP/base-kit/tools/req.sh"
+            echo "REQ_REPO=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          fi
+          echo "REQ_SH=$req" >> "$GITHUB_ENV"
       - name: Requirements check (pull request)
         if: github.event_name == 'pull_request'
-        run: sh tools/req.sh check --base "origin/${{ github.base_ref }}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: sh "$REQ_SH" check --base "origin/$BASE_REF"
       - name: Requirements check (push)
         if: github.event_name == 'push'
-        run: sh tools/req.sh check
+        run: sh "$REQ_SH" check
+      - name: Release files
+        run: sh "$REQ_SH" compile --check

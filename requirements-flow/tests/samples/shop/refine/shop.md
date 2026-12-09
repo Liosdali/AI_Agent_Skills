@@ -7,14 +7,22 @@ status: closed
 ## Request
 I want to build an e-commerce site.
 
+## N0 · Need
+question: What goes wrong today, for whom, and how will you know that it works?
+answer: "We sell at weekend markets only. People who want to order from home cannot, and we lose those sales. It works when a user finds a product and pays for it online without calling us."
+source: user
+by: ayse
+children: [N1]
+
 ## N1 · Release scope
+parent: N0
 question: Which parts of the shop belong in the first release?
 options: [browse products, pay by card at checkout, technology choices, order history, product reviews]
 recommended: [browse products, pay by card at checkout, technology choices]
 answer: browse products, pay by card at checkout, technology choices
 source: suggestion
 by: ayse
-children: [N2, N3, N4]
+children: [N2, N3, N4, N13]
 out_of_scope: [order history, product reviews]
 
 ## N2 · Browsing scope
@@ -36,7 +44,7 @@ recommended: [pay by card]
 answer: pay by card
 source: suggestion
 by: ayse
-children: [N7, N8, N11]
+children: [N7, N8, N11, N12]
 out_of_scope: [pay by bank transfer, checkout without an account]
 
 ## N4 · Technology scope
@@ -123,3 +131,23 @@ reqs: [REQ-checkout-charge-currency]
 - ayse: EUR (source: suggestion)
 - mehmet: USD (source: suggestion)
 - zeynep: EUR (source: suggestion)
+
+## N12 · Order after a declined card
+parent: N3
+question: A card is declined at checkout. What happens to the order?
+options: [the order stays unpaid, the order is cancelled]
+recommended: [the order stays unpaid]
+answer: the order stays unpaid
+source: suggestion
+by: ayse
+reqs: [REQ-checkout-declined-order]
+
+## N13 · Coverage
+parent: N1
+question: Which of these areas does the first release also touch?
+options: [who may do it, "measurable targets such as speed, load and availability", audit and history, none of these]
+recommended: [none of these]
+answer: none of these
+source: suggestion
+by: ayse
+no_requirement: The first release stays small; these areas wait for a later release.

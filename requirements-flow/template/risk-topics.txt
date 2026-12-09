@@ -1,0 +1,8 @@
+# Topics that raise the risk of a requirement. One topic per line; write them in your own language if you like.
+# A requirement that touches one of them is not 'risk: low', and it does not take the small-change lane.
+# The reviewer of req-check reads this list. Change it for your product; an agent changes it only when you say so.
+money: payments, prices, fees, refunds, invoices
+who may do what: sign-in, roles, permissions, audit
+personal data: what is stored, shown, exported or deleted about a person
+stored data: a migration, a change of format, a deletion that cannot be undone
+a contract with another system: a public API, a file format, a message schema

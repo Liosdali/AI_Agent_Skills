@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: solo
+description: One person works alone (mode solo). req-decide settles a full-path conflict with a one-file decision record in place of a vote, and records the author's approval in place of a teammate's.
+tags: [req-decide, solo, decision-record, approval]
+context:
+  scaffold_script: scaffold.sh

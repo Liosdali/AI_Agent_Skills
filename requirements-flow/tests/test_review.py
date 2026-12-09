@@ -6,7 +6,7 @@ import unittest
 
 from helpers import TOOLS, base_files, git, make_repo, refine_for, req_text, write
 from reqlib.model import ParseError, load_requirements, parse_frontmatter, parse_sections
-from reqlib.review import check_review, content_hash, parse_review, to_review
+from reqlib.review import check_review, content_hash, parse_review, review_hash, to_review
 from test_cli import run_req
 
 ID = "REQ-pay-refund-limit"
@@ -17,6 +17,12 @@ APPROVED = {"status": "approved", "release": "2026-S50"}
 def h(text: str) -> str:
     fm, body = parse_frontmatter(text)
     return content_hash(fm, parse_sections(body))
+
+
+def rh(repo, rid: str) -> str:
+    """The hash a review of this requirement must name: its text and the texts it depends on."""
+    by_id = {r.id: r for r in load_requirements(repo, ".")[0]}
+    return review_hash(by_id[rid], by_id)
 
 
 def review_text(entries, findings: str = "None.\n") -> str:
@@ -162,8 +168,8 @@ class ReviewCli(unittest.TestCase):
         self.assertEqual((code, out.strip()), (0, "%s %s" % (ID, h(text))), err)
         code, out, _ = run_req(repo, "review-hash", ID)
         self.assertEqual((code, out.strip()), (0, "%s %s" % (ID, h(text))))
-        self.assertEqual(run_req(repo, "review-hash", "REQ-nope")[0], 1)
-        self.assertEqual(run_req(repo, "review-hash")[0], 1)
+        self.assertEqual(run_req(repo, "review-hash", "REQ-nope")[0], 3)
+        self.assertEqual(run_req(repo, "review-hash")[0], 3)
         git(repo, "add", "-A")
         git(repo, "commit", "-m", "approve")
         code, out, _ = run_req(repo, "check", "--base", "main")

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: implement
+description: req-implement on a release of three requirements in one repo. Two are built with marked tests first and the exact values; the third leaves the text of a message open, so the work on it stops with a stop report. An existing test that asserts the replaced behaviour is changed and noted, the log is written for req-verify, and no requirement file changes.
+tags: [req-implement, stop-case, trace]
+context:
+  scaffold_script: scaffold.sh

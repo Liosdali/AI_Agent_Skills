@@ -18,7 +18,7 @@ review_by:
 When the user opens a product, the system shall show its name, price, photo and stock status on the product detail page.
 
 ## Rationale
-A user decides to buy from the product detail page, so it shows what the decision needs.
+A user decides to buy from the product detail page, with nobody to call, so the page shows what the decision needs.
 
 ## Acceptance criteria
 - [AC1] Given an active product, when the user opens its product detail page, then the page shows the name, the price in EUR, the photo and the stock status. (test: e2e)

@@ -74,9 +74,9 @@ class CliTest(unittest.TestCase):
     def test_compile_rejects_bad_release_name(self):
         repo = _repo()
         for bad in ("../x", "a/b", "-x", ""):
-            code, out, _ = run_req(repo, "compile", "--release=" + bad)
-            self.assertEqual(code, 1, bad)
-            self.assertIn("error:", out)
+            code, out, err = run_req(repo, "compile", "--release=" + bad)
+            self.assertEqual((code, out), (3, ""), bad)  # could not run: the reason is on stderr
+            self.assertIn("error:", err)
         self.assertFalse((repo / "x.md").exists())
 
     def _release_repo(self, marker_ac2=True):
@@ -98,62 +98,63 @@ class CliTest(unittest.TestCase):
         code, out, _ = run_req(self._release_repo(False), "trace", "--release", "X")
         self.assertEqual(code, 1)
         self.assertTrue(any(l.endswith("#AC2: missing") for l in out.splitlines()), out)
-        code, out, _ = run_req(self._release_repo(), "trace", "--release", "X", "--id", "REQ-nope")
-        self.assertEqual(code, 1)
-        self.assertIn("error:", out)
+        code, _, err = run_req(self._release_repo(), "trace", "--release", "X", "--id", "REQ-nope")
+        self.assertEqual(code, 3)  # 1 means a criterion without a test; this run could not start
+        self.assertIn("error:", err)
 
     def test_trace_needs_compiled_release(self):
-        code, out, _ = run_req(_repo(), "trace", "--release", "X")
-        self.assertEqual(code, 1)
-        self.assertIn("not found; run compile first", out)
+        code, _, err = run_req(_repo(), "trace", "--release", "X")
+        self.assertEqual(code, 3)
+        self.assertIn("not found; run compile first", err)
         code, _, _ = run_req(_repo(), "trace", "--release", "../x")
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 3)
 
     def test_trace_code_must_be_a_folder(self):
         repo = self._release_repo()
         for code_dir in (repo / "nope", repo / "tests" / "t.py"):
             code, out, err = run_req(repo, "trace", "--release", "X", "--code", str(code_dir))
-            self.assertEqual(code, 1, out + err)
-            self.assertTrue(out.startswith("error: ") and "is not a folder" in out, out)
+            self.assertEqual(code, 3, out + err)
+            self.assertTrue(err.startswith("error: ") and "is not a folder" in err, err)
             self.assertNotIn("Traceback", err)
 
     def test_git_errors_are_reported(self):
-        code, out, _ = run_req(_repo(), "compare-hash", "--base", "nope")
-        self.assertEqual(code, 1)
-        self.assertTrue(out.startswith("error: git: "), out)
+        code, _, err = run_req(_repo(), "compare-hash", "--base", "nope")
+        self.assertEqual(code, 3)
+        self.assertTrue(err.startswith("error: git: "), err)
         plain = Path(tempfile.mkdtemp(prefix="reqflow-nogit-"))
         shutil.copytree(str(TOOLS), str(plain / "tools"), ignore=shutil.ignore_patterns("__pycache__"))
         for k, v in base_files().items():
             write(plain, k, v)
-        code, out, _ = run_req(plain, "compile", "--release", "2026-S50")
-        self.assertEqual(code, 1)
-        self.assertTrue(out.startswith("error: git: "), out)
+        code, _, err = run_req(plain, "compile", "--release", "2026-S50")
+        self.assertEqual(code, 3)
+        self.assertTrue(err.startswith("error: git: "), err)
 
     def test_dirty_requirements_refused(self):
         repo = _repo(status="approved", release="2026-S50")
         (repo / "reqs/pay/REQ-pay-new.md").write_text(req_text(id="REQ-pay-new"), encoding="utf-8")
         write(repo, "refine/pay.md", refine_for(["REQ-pay-refund-limit", "REQ-pay-new"]))
-        for args in (("compare-hash", "--base", "main"), ("check", "--base", "main"),
-                     ("compile", "--release", "2026-S50")):
-            code, out, _ = run_req(repo, *args)
-            self.assertEqual(code, 1, args)
-            self.assertIn("commit requirement changes first", out, args)
+        # check --base ran and found an error (1, stdout); the other two could not run (3, stderr)
+        for want, args in ((3, ("compare-hash", "--base", "main")), (1, ("check", "--base", "main")),
+                           (3, ("compile", "--release", "2026-S50"))):
+            code, out, err = run_req(repo, *args)
+            self.assertEqual(code, want, args)
+            self.assertIn("commit requirement changes first", out if want == 1 else err, args)
         self.assertFalse((repo / "releases").exists())
         self.assertEqual(run_req(repo, "check")[0], 0)  # plain check works on uncommitted files
 
     def test_dirty_refine_or_decisions_refused(self):
         repo = _repo(status="approved", release="2026-S50")
         write(repo, "refine/pay.md", refine_for(["REQ-pay-refund-limit"]).replace("the order total", "the paid total"))
-        for args in (("check", "--base", "main"), ("compile", "--release", "2026-S50")):
-            code, out, _ = run_req(repo, *args)
-            self.assertEqual(code, 1, args)
-            self.assertIn("refine has uncommitted changes", out, args)
+        for want, args in ((1, ("check", "--base", "main")), (3, ("compile", "--release", "2026-S50"))):
+            code, out, err = run_req(repo, *args)
+            self.assertEqual(code, want, args)
+            self.assertIn("refine has uncommitted changes", out if want == 1 else err, args)
         self.assertEqual(run_req(repo, "compare-hash", "--base", "main")[0], 0)  # it reads reqs/ only
         git(repo, "checkout", "--", "refine")
         write(repo, "decisions/CONFLICT-x/options.md", "x\n")  # decisions feed the release's Decisions section
-        code, out, _ = run_req(repo, "compile", "--release", "2026-S50")
-        self.assertEqual(code, 1, out)
-        self.assertIn("decisions has uncommitted changes", out)
+        code, out, err = run_req(repo, "compile", "--release", "2026-S50")
+        self.assertEqual(code, 3, out)
+        self.assertIn("decisions has uncommitted changes", err)
         self.assertFalse((repo / "releases").exists())
 
     def test_unmarked_inbox_warns_on_commit_fails_on_pr(self):
@@ -254,8 +255,11 @@ class CliTest(unittest.TestCase):
             "Edit(tools/req.*)", "Edit(tools/reqlib/**)", "Edit(.github/workflows/requirements.yml)",
             "Edit(.github/CODEOWNERS)", "Edit(.githooks/**)", "Edit(.claude/settings.json)",
             "Edit(**/decisions/*/result.md)", "Edit(**/decisions/*/summary-*.md)", "Edit(**/releases/**)",
-            "Bash(*--no-verify*)", "PowerShell(*--no-verify*)"])  # narrow: code repos keep their own tools/
+            "Edit(**/reports/approval/**)", "Edit(**/decisions/*/facilitator.md)", "Edit(**/team.md)",
+            "Edit(**/req.config)"])  # narrow: code repos keep their own tools/
         self.assertIn("req.sh", s["hooks"]["PostToolUse"][0]["hooks"][0]["command"])
+        # the commit guard reads the command; a pattern on the word --no-verify blocked harmless commands too
+        self.assertIn("guard --hook", s["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
 
 
 if __name__ == "__main__":

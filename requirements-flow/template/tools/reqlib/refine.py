@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from .model import (Issue, Member, ParseError, Requirement, _join, _value, list_items,  # noqa: F401
                     parse_frontmatter, read_text, split_list)
@@ -14,14 +14,16 @@ from .votes import option_answers, read_result
 
 _NODE_RE = re.compile(r"^## (N\d+) \u00b7 (\S.*)$")
 _ANSWER_RE = re.compile(r"^- ([^:\s]+):\s*(.+?)\s+\(source:\s*(suggestion|user)\s*\)\s*$")
-# Later tasks extend these sets (team keys, prototype).
-REFINE_KEYS = {"id", "source", "author", "status", "continues", "continues_item"}
+REFINE_KEYS = {"id", "source", "author", "status", "continues", "continues_item", "lane", "confirmed_by"}
+_INBOX_OF = re.compile(r"^inbox/([A-Za-z0-9][A-Za-z0-9_.-]*?)-\d{4}-\d{2}-\d{2}\.md(?:#|$)")
+LANE = "small"  # lane: small, the small-change lane: one requirement, size XS, risk low
 NODE_KEYS = {"question", "options", "recommended", "answer", "source", "by", "owner", "parent",
              "children", "reqs", "out_of_scope", "no_requirement",
-             "audience", "policy", "deadline", "closed_with_missing", "decision", "prototype"}
+             "audience", "policy", "deadline", "closed_with_missing", "decision", "prototype", "via"}
 _APPROVED = ("approved", "in-progress", "done")
 SOURCES = ("suggestion", "user", "assumption")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+NEED = "N0"  # '## N0 · Need': the answer the Rationale of every requirement of the tree comes from
 REFINE_REF = re.compile(r"^(RF-%s)#(N\d+)$" % SLUG.pattern)
 _VOTE = re.compile(r"^vote:\s*(CONFLICT-%s)$" % SLUG.pattern)
 _QUORUM = re.compile(r"^quorum-(\d+)$")
@@ -70,6 +72,14 @@ class Refine:
     status = property(lambda s: s._s("status"))
     author = property(lambda s: s._s("author"))
     source = property(lambda s: s._s("source"))
+    lane = property(lambda s: s._s("lane"))
+    confirmed_by = property(lambda s: s._s("confirmed_by"))
+
+    @property
+    def requester(self) -> str:
+        """The person whose request this tree answers: the handle in the name of its inbox file."""
+        m = _INBOX_OF.match(self.source)
+        return m.group(1) if m else ""
 
     @property
     def slug(self) -> str:
@@ -157,6 +167,18 @@ def _text(v) -> str:
     return ", ".join(v) if isinstance(v, list) else (v or "")
 
 
+def answer_values(ans, options: Sequence[str] = ()) -> List[str]:
+    """The values of an answer. A [list] is taken as it is. A single value that is one of the options as a
+    whole is one value, also with a comma in it ('1.500,00 TL', 'Ankara, Istanbul only'); any other text is
+    read as before, split at its commas."""
+    if isinstance(ans, list):
+        return [x.strip() for x in ans]
+    whole = (ans or "").strip()
+    if whole and whole in options:
+        return [whole]
+    return [x.strip() for x in split_list(ans or "")]
+
+
 def _got(node: Node, audience: List[str]) -> set:
     return {a.handle for a in node.answers if a.handle in audience and a.norm}  # an empty answer is no answer
 
@@ -224,7 +246,7 @@ def _check_team_node(n: Node, handles: set, repo: Path, req_root: str, nerr) -> 
     for h in audience:
         if h != "team" and h not in handles:
             nerr("audience '%s' is not in team.md" % h)
-    for k in ("owner", "by", "source"):
+    for k in ("owner", "by", "source", "via"):
         if k in f:
             nerr("%s is not used with audience" % k)
     if not policy:
@@ -248,7 +270,7 @@ def _check_team_node(n: Node, handles: set, repo: Path, req_root: str, nerr) -> 
         if not a.norm:
             nerr("answer from %s is empty; quote a value with # or ," % a.handle)
         elif a.source == "suggestion":
-            for v in a.items:
+            for v in answer_values(_value(a.text), options):
                 if v.strip() not in options:
                     nerr("source is suggestion but answer '%s' from %s is not in options" % (v, a.handle))
     got = _got(n, audience)
@@ -321,6 +343,7 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                   repo: Path, req_root: str) -> List[Issue]:
     issues: List[Issue] = []
     handles = {m.handle for m in team}
+    members = {m.handle for m in team if m.role != "stakeholder"}
     by_id = {r.id: r for r in refines}
     req_by_id = {q.id: q for q in reqs}
 
@@ -343,6 +366,11 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
             err("source is missing")
         if not r.request:
             err("'## Request' must be present and not empty")
+        if "lane" in r.fields and r.lane != LANE:
+            err("lane '%s' must be %s; without the line the tree takes the full question rounds" % (r.lane, LANE))
+        if r.confirmed_by and r.confirmed_by not in handles:
+            err("confirmed_by '%s' is not in team.md: it names the person who read the finished statements "
+                "against the request" % r.confirmed_by)
         cont = r.fields.get("continues")
         if cont is not None or r.fields.get("continues_item") is not None:
             ref = parse_ref(_text(cont)) if cont else None
@@ -367,6 +395,11 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
 
             for k in sorted(set(f) - NODE_KEYS):
                 nerr("unknown key '%s'" % k)
+            if n.nid == NEED:  # why the request exists: the root, and a question about the person's own work
+                if _text(f.get("parent")):
+                    nerr("%s is the need node, the root of the tree; it takes no parent" % NEED)
+                if list_value(f.get("recommended")):
+                    nerr("%s is the need node; a need question takes no recommended" % NEED)
             if not _text(f.get("question")):
                 nerr("question is missing")
             proto = _text(f.get("prototype"))
@@ -399,6 +432,16 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                     nerr("answered node needs source: suggestion, user or assumption")
                 if _text(f.get("by")) not in handles:
                     nerr("answered node needs by: <handle from team.md>")
+            if "via" in f and not audience:
+                # the person in 'by' gave the answer outside the repo, and 'via' wrote it down
+                via = _text(f.get("via"))
+                if not answered:
+                    nerr("via is used only with an answer: it names who passed the answer on")
+                elif via not in members:
+                    nerr("via '%s' must be a member of team.md: the teammate who passed the answer on" % via)
+                elif via == _text(f.get("by")):
+                    nerr("via and by are both '%s': via is for an answer that another person gave; delete "
+                         "the via line" % via)
             if settled:
                 if nobody and any(list_value(f.get(k)) for k in ("children", "reqs")):
                     nerr("nobody answered; the node must not list children or reqs")
@@ -411,8 +454,7 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                 if v.strip() not in options:
                     nerr("recommended '%s' is not in options" % v)
             if answered and _text(f.get("source")) == "suggestion":
-                ans = f.get("answer")
-                for v in (ans if isinstance(ans, list) else split_list(ans)):
+                for v in answer_values(f.get("answer"), options):
                     if v.strip() not in options:
                         nerr("source is suggestion but answer '%s' is not in options" % v)
             parent = _text(f.get("parent"))
@@ -439,6 +481,17 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
                     nerr("requirement %s does not exist" % rid)
                 elif q.refine != "%s#%s" % (r.id, n.nid):
                     nerr("requirement %s has refine '%s', expected '%s#%s'" % (rid, q.refine, r.id, n.nid))
+        if r.lane == LANE:
+            live = [req_by_id[i] for n in r.nodes for i in list_value(n.fields.get("reqs"))
+                    if i in req_by_id and req_by_id[i].status not in ("cancelled", "superseded")]
+            leave = "Delete 'lane: small' and ask the scope question (req-write)"
+            if len(live) > 1:
+                err("lane: small takes one requirement; this tree has %d (%s). %s"
+                    % (len(live), ", ".join(q.id for q in live), leave))
+            for q in live:
+                if q.size != "XS" or q.risk != "low":
+                    err("lane: small takes a requirement with size XS and risk: low; %s has size %s and risk %s. %s"
+                        % (q.id, q.size or "-", q.risk or "normal", leave))
         if r.status == "closed":
             for nid in unanswered:
                 err("status is closed but %s is not answered" % nid)
@@ -461,5 +514,6 @@ def check_refines(refines: List[Refine], reqs: List[Requirement], team: List[Mem
             issues.append(Issue("error", q.path, "rests on an assumption (%s %s); list it under '## Assumptions'"
                                 % (target.id, ", ".join(assumed))))
         if q.status in _APPROVED and target.status != "closed":
-            issues.append(Issue("error", q.path, "status %s needs %s to be closed" % (q.status, target.id)))
+            issues.append(Issue("error", q.path, "status %s needs %s to be closed; while the tree is open "
+                                "again, the requirement is draft" % (q.status, target.id)))
     return issues

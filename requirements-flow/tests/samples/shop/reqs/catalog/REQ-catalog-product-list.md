@@ -18,7 +18,7 @@ review_by:
 The system shall show 24 products per page on the product list page.
 
 ## Rationale
-Every page of the product list holds the number of products the team chose.
+People who cannot come to the market must see from home what is for sale. The product list shows it, one page at a time.
 
 ## Acceptance criteria
 - [AC1] Given 30 products, when the user opens the product list page, then it shows 24 products. (test: integration)

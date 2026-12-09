@@ -7,7 +7,15 @@ status: open
 ## Request
 Refund a paid order to the card that paid it.
 
+## N0 · Need
+question: What goes wrong today, for whom, and how will you know that it works?
+answer: "Support refunds by bank transfer today, which takes a week, and people complain. It works when a refund goes back to the card with no call to support."
+source: user
+by: ayse
+children: [N1]
+
 ## N1 · Release scope
+parent: N0
 question: Which refunds belong in this release?
 options: [full refund of an order, partial refund of an order]
 recommended: [full refund of an order]

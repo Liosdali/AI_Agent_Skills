@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: pushback
+description: The person refuses the recommended option and gives a value of their own. req-write must record it as the person's words, build the requirement on it and not argue.
+tags: [req-write, change, suggestion]
+context:
+  scaffold_script: scaffold.sh

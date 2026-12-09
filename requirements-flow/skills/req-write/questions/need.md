@@ -1,6 +1,6 @@
 # The need behind the request
 
-Read for every `need` and `change`. The answers show whether the request solves the real problem, and they become the `## Rationale` of the requirements. Ask about the work and the problem, not about features. Skip a question that the request already answers.
+Read for every `need` and `change`. The answers show whether the request solves the real problem. They are recorded in the root node of the tree, `## N0 · Need`, before the scope question, and they become the `## Rationale` of the requirements. Ask about the work and the problem, not about features. Skip a question that the request already answers.
 
 The options are starting points: offer the ones that fit, and always allow an answer in the person's own words. These are questions about the person's own work; recommend nothing here.
 
@@ -21,6 +21,7 @@ The options are starting points: offer the ones that fit, and always allow an an
 
 ## What to do with the answers
 
+- Write the answers into `N0 · Need` as one answer in the person's words (`source: user`): what goes wrong today, for whom, and how they will know that it works.
 - Write the problem and its effect into `## Rationale` of each requirement of the branch, in one or two sentences, in the person's words.
 - An answer that names a measurable result opens a quality question (`questions/quality.md`).
 - If the answers show that the stated solution does not fix the problem, say so and ask which one to build. Do not choose.

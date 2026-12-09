@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: verify
+description: req-verify with a dedicated requirements repo and the code in another repo. One requirement is built as stated, one with another value. The report must be a file in the requirements repo, and done is set only for the aligned requirement.
+tags: [req-verify, dedicated-repo]
+context:
+  scaffold_script: scaffold.sh

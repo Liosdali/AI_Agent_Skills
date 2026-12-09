@@ -13,6 +13,17 @@ on:
       - "requirements-flow/**"
       - ".github/workflows/test-requirements-flow.yml"
       - ".gitattributes"
+  # Started by hand, before a release: the behaviour evals. They call a model and cost tokens.
+  workflow_dispatch:
+    inputs:
+      evals:
+        description: "Run the behaviour evals (needs the secret ANTHROPIC_API_KEY)"
+        type: boolean
+        default: false
+      max_cost_usd:
+        description: "Stop the eval run at this cost in USD"
+        type: string
+        default: "25"
 
 jobs:
   test:
@@ -42,3 +53,74 @@ jobs:
           python-version: "3.8"
       - name: Run the unit tests
         run: python -m unittest discover -s requirements-flow/tests -v
+
+  # Lint, type check and coverage of the kit's own code. The three tools are pinned, so that a new release of
+  # one of them does not turn the job red without a change of the kit.
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: requirements-flow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ruff, mypy and coverage
+        run: python -m pip install "ruff==0.17.6" "mypy==2.4.1" "coverage==7.18.0"
+      - name: Lint (ruff.toml; names that are not used or not defined, syntax errors)
+        run: python -m ruff check .
+      - name: Type check (mypy.ini; it lists the modules that are not checked yet)
+        run: python -m mypy
+      - name: Unit tests under coverage (.coveragerc)
+        run: python -m coverage run -m unittest discover -s tests
+      - name: Coverage floor
+        # The figure counts only what the tests run in their own process (see .coveragerc). The first floor, 60,
+        # was set without a measurement: read the report of the first run and set it a little below that value.
+        # After that, raise it when the measured value rises; do not lower it to make a change pass.
+        run: python -m coverage report --fail-under=60
+
+  # The behaviour evals (requirements-flow/tests/evals). This job was written from the documentation of
+  # `claude plugin eval` and has not run yet: read its first run with care. A shell grant needs a sandbox
+  # backend, on Linux bubblewrap and socat.
+  evals:
+    if: github.event_name == 'workflow_dispatch' && inputs.evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: requirements-flow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the sandbox backend
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat
+          # Ubuntu restricts unprivileged user namespaces through AppArmor; bubblewrap needs them.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Run the evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MAX_COST_USD: ${{ inputs.max_cost_usd }}
+        # --scaffold runs the scaffold.sh of each case outside the sandbox: only for a suite of this repo.
+        # Exit 1: a case is below the threshold. Exit 2: the cost limit was reached, the result is partial.
+        run: |
+          claude --version
+          claude plugin eval . --eval-dir tests/evals --scaffold --allow-tools Bash Write Edit \
+            --trust-plugin --json results.json --no-publish --max-cost-usd "$MAX_COST_USD"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: |
+            requirements-flow/results.json
+            requirements-flow/tests/evals/results/
+          if-no-files-found: warn

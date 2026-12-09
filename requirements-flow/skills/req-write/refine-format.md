@@ -11,9 +11,10 @@ Path: `<req-root>/refine/<slug>.md`. The slug uses lowercase letters, digits and
 | `id` | `RF-<slug>`, equal to the file name |
 | `source` | The inbox item, relative to `<req-root>`: `inbox/<file>#L<n>` |
 | `author` | The handle in `team.md` of the person who made the request |
-| `status` | `open` while the tree is written and reviewed; `closed` when every node is answered and resolved and the review of its requirements is done (`req-check` closes it) |
+| `status` | `open` while the tree is written and reviewed; `closed` when every node is answered and resolved and the review of its requirements is done (`req-check` closes it). A closed tree can be opened again until one of its requirements is in a baseline (see Lifecycle) |
 | `continues` | Optional. `RF-<slug>#N<k>`: the node of an older tree that cut this work |
 | `continues_item` | Required with `continues`. The cut item, exactly as it is written in that node's `out_of_scope:` |
+| `lane` | Optional. `small`: the tree of a change in the small-change lane (see "The small-change lane") |
 
 No other frontmatter key is allowed.
 
@@ -34,6 +35,7 @@ No other frontmatter key is allowed.
 | `answer` | Node answered | The answer |
 | `source` | Node without `audience:`, answered | `suggestion` when the person chose offered options; `user` when they answered in their own words; `assumption` when nobody knows the answer and the person allowed the work to go on with an assumed value |
 | `by` | Node without `audience:`, answered | The `team.md` handle of the person who answered, or who allowed the assumption |
+| `via` | With `by:`, when the person in `by:` gave the answer outside the repo | The `team.md` handle of the teammate who passed the answer on. A member, never a stakeholder, and another person than `by:` |
 | `parent` | Every node except the root | The node this one came from |
 | `children` | Answer opens new questions | A list of node IDs; each child has `parent:` set to this node |
 | `reqs` | Node is a leaf | A list of requirement IDs; each requirement has `refine: RF-<slug>#N<k>` naming this node |
@@ -47,6 +49,66 @@ No other frontmatter key is allowed.
 | `prototype` | UI branch with a wireframe | `refine/<slug>/<nid>.html`: this file's slug and this node's ID. The file must exist |
 
 Delete `owner:` when the node gets its answer.
+
+`owner:`, `by:` and `audience:` take any handle of `team.md`, also a person with `role: stakeholder`: such a person is asked and answers, and does not vote, approve or decide. An answer that a stakeholder gave by mail, in a meeting or in a document is written down by a teammate, and the node says so:
+
+```text
+## N3 · Refund window
+question: For how many days after the delivery can a customer ask for a refund?
+options: [14 days, 30 days]
+answer: 30 days
+source: suggestion
+by: selin
+via: ayse
+reqs: [REQ-pay-refund-window]
+```
+
+`pr-text` lists these nodes under `## Answers passed on`, so the person who approves the pull request sees which answers nobody of the team gave.
+
+## The need node
+
+Every tree starts with `## N0 · Need`. It records why the request exists, in the person's words: what goes wrong today, for whom, and how they will know that it works (`questions/need.md`). For a `bug` it says what is wrong today and who meets it; for a `constraint`, who or what sets the limit.
+
+- It is the root: it has no `parent:`, and its `children:` names the scope question.
+- It is a question about the person's own work, so it takes no `recommended:`. Its source is `user`, or `assumption` when the person lets the work go on without knowing.
+- The `## Rationale` of every requirement of the tree comes from this answer and from the answers on the way to its leaf.
+
+A tree written before kit 2.2.2 has no `N0`. The check does not ask for one, and the first node of such a tree is its scope question.
+
+## The small-change lane
+
+A `change` that becomes one requirement of size `XS` with `risk: low`, and that nothing depends on, takes one question round (`SKILL.md` step 3a). Its tree has `lane: small` in the frontmatter and two nodes: the need, and one leaf with the change. It has no scope question, because the request has one part.
+
+```text
+---
+id: RF-pay-button-label
+source: inbox/ayse-2026-12-16.md#L1
+author: ayse
+status: open
+lane: small
+---
+## Request
+Change the label of the Pay now button to "Pay order".
+
+## N0 · Need
+question: What goes wrong today, for whom, and how will you know that it works?
+answer: "Two users asked support whether Pay now charges the card at once. It works when the label says what is paid."
+source: user
+by: ayse
+children: [N1]
+
+## N1 · Button label
+parent: N0
+question: Which label does the button get?
+options: ["Pay order", "Pay this order"]
+recommended: ["Pay order"]
+answer: "Pay order"
+source: suggestion
+by: ayse
+reqs: [REQ-orders-pay-button-3]
+```
+
+The check fails on a lane tree that links to more than one requirement, or to a requirement that is not `size: XS` and `risk: low`. The way out is always the same: delete `lane: small` and ask the scope question. The lane shortens the questions only. The answer sources, the review, the comparison, the approval and the test markers stay as they are.
 
 ## Open points and assumptions
 
@@ -72,10 +134,11 @@ Use a team node when a question belongs to several people. Do not write `owner`,
 ## Values
 
 - Lists are inline: `options: [card, bank transfer]`.
-- A `#` after a space starts a comment. A `,` separates list items.
-- Put double quotes around a value or a list item that holds `#` or `,`: `answer: "#1A73E8"`, `options: ["Pay, then ship", "Ship first"]`. Without the quotes, `answer: #1A73E8` is an empty answer with a comment.
-- With `source: suggestion`, every part of the answer must be the exact text of an option. The check splits an answer that is not a list at every `,`, also inside double quotes.
-- Several chosen options: `answer: card, bank transfer`. A chosen option that holds a comma: write the answer as a list, `answer: ["Pay, then ship"]` or `answer: ["Pay, then ship", card]`. `answer: "Pay, then ship"` fails the check.
+- A `#` with a space before it and a space (or the end of the line) after it starts a comment. A `#` right before a character is part of the value: `#1A73E8`, `bug #12`, `inbox/x.md#L3`. A `,` separates list items.
+- Put double quotes around a value or a list item that holds `,`, or a `#` that stands alone: `options: ["Pay, then ship", "Ship first"]`, `answer: "issue # 12"`. A colour code needs no quotes; the samples quote it, and both forms read the same.
+- With `source: suggestion`, every part of the answer must be the exact text of an option. An answer that is one option as a whole is one value, also with a comma in it: `answer: "1.500,00 TL"`, `answer: "Pay, then ship"`. Any other answer that is not a list is split at every `,`.
+- Several chosen options: `answer: card, bank transfer`. Several chosen options of which one holds a comma: write the answer as a list, `answer: ["Pay, then ship", card]`.
+- An amount in the Turkish form holds a comma (`1.500,00 TL`). Quote it wherever it stands: in `options:`, in `recommended:` and in `answer:`. Tools older than 2.6.0 split `answer: "1.500,00 TL"` at its comma.
 
 ## Rules the check enforces
 
@@ -84,9 +147,11 @@ Each broken rule is an error.
 - The file name is a slug (lowercase letters, digits and `-`); `id` equals `RF-<file name>`; only the frontmatter keys above; `status` is `open` or `closed`; `author` is in `team.md`; `source` is set; `## Request` is present and not empty.
 - Node headings match `## N<k> · <title>`; no duplicate node; only the node keys above.
 - Every node has `question:`.
+- `N0`, when the tree has it, has no `parent:` and no `recommended:`.
+- `lane:` is `small`. A lane tree links to one requirement that is not cancelled or superseded, and that requirement has `size: XS` and `risk: low`.
 - `prototype:` is `refine/<slug>/<nid>.html` for this file and node, and that file exists with exactly that case.
 - A node without `audience:` and without an answer has `owner:` with a `team.md` handle.
-- A node without `audience:` and with an answer has `source:` (`suggestion`, `user` or `assumption`), `by:` (a `team.md` handle) and at least one of `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`. A team node is checked by the team rule below; it takes no `owner`, `by` or node-level `source`.
+- A node without `audience:` and with an answer has `source:` (`suggestion`, `user` or `assumption`), `by:` (a `team.md` handle) and at least one of `children:`, `reqs:`, `out_of_scope:` or `no_requirement:`. `via:` is allowed only on such a node: it names a member of `team.md` who is not a stakeholder and is not the person in `by:`. A team node is checked by the team rule below; it takes no `owner`, `by` or node-level `source`.
 - `recommended:` items are in `options:`. With `source: suggestion`, the answer parts are in `options:`.
 - `parent:` names an existing node, and the parent chain has no cycle. Each entry in `children:` exists and has `parent:` set to this node.
 - Each ID in `reqs:` exists, and that requirement's `refine:` names this file and node. Each requirement's `refine:` names an existing file and node that lists it in `reqs:`.
@@ -104,7 +169,8 @@ The check does not judge whether a node is really a leaf or whether a named scre
 - `req-write` leaves the tree `open`, also when every node is answered. `req-check` has the requirements reviewed first: a finding may need one more question, and a closed tree takes none.
 - `req-check` sets `status: closed` when every node is answered and leads to children, requirements, cuts or a `no_requirement` reason, and every review finding is fixed or kept with a reason.
 - Never delete a refine file. The PR check (`check --base`) fails when one is deleted.
-- `closed` is final. Do not edit a closed file. Once a requirement that links to it is in a baseline (`req/<X>` tag), the check fails when its content changes or the file is deleted.
+- A closed file takes no edit. To change it, the author opens it again: `status: open`, and the tree's `approved` requirements go back to `draft` until `req-check` has reviewed the change and closed the tree again. The check fails on an approved requirement whose tree is open.
+- That works until a requirement that links to the tree is in a baseline (a `req/<X>` tag). From then on the check fails when the file changes or is deleted, and a change is a new requirement with `supersedes:`, written from a new tree.
 - Cut work comes back as a new inbox item and a new refine file with `continues:` and `continues_item:`.
 
 ## Worked sample: a button colour change
@@ -115,7 +181,7 @@ Ayse writes one inbox line, `inbox/ayse-2026-12-08.md` line 1:
 - Change the colour of the button under the summary section on the order detail page to the new brand blue.
 ```
 
-Facts first: `reqs/orders/REQ-orders-pay-button.md` already states the button and its grey colour, so triage classes the item `change`. The same Pay now button also shows on the order list page. Two questions follow. N1 asks for the scope and cuts the order list page. N2 asks for the exact colour. The colour codes hold `#`, so they are quoted.
+Facts first: `reqs/orders/REQ-orders-pay-button.md` already states the button and its grey colour, so triage classes the item `change`. The same Pay now button also shows on the order list page. N0 records the need in Ayse's words; it holds a `,`, so it is quoted. Two questions follow. N1 asks for the scope and cuts the order list page. N2 asks for the exact colour. The samples quote the colour codes; they would read the same without quotes.
 
 The tree, `refine/pay-button-colour.md`, as it is after `req-check` reviewed the requirement and closed it:
 
@@ -129,7 +195,15 @@ status: closed
 ## Request
 Change the colour of the button under the summary section on the order detail page to the new brand blue.
 
+## N0 · Need
+question: What goes wrong today, for whom, and how will you know that it works?
+answer: "The Pay now button is grey, and users with an unpaid order do not see it as the next step. It works when the button has the brand blue of the other main buttons."
+source: user
+by: ayse
+children: [N1]
+
 ## N1 · Release scope
+parent: N0
 question: Which Pay now buttons change colour in this release?
 options: [Pay now button on the order detail page, Pay now button on the order list page]
 recommended: [Pay now button on the order detail page]
@@ -147,14 +221,14 @@ recommended: ["#1A73E8"]
 answer: "#1A73E8"
 source: suggestion
 by: ayse
-reqs: [REQ-orders-pay-button-blue]
+reqs: [REQ-orders-pay-button-2]
 ```
 
-N2 is a leaf. Its requirement, `reqs/orders/REQ-orders-pay-button-blue.md`, supersedes the old one. It restates everything of the old requirement that still holds, because the old one stops counting:
+N2 is a leaf. Its requirement, `reqs/orders/REQ-orders-pay-button-2.md`, supersedes the old one. Its ID is the old slug with the next number: an ID names the thing, never the value, so `...-pay-button-blue` would be wrong the day the colour changes again. It restates everything of the old requirement that still holds, because the old one stops counting. Its Rationale comes from the answer in N0:
 
 ```markdown
 ---
-id: REQ-orders-pay-button-blue
+id: REQ-orders-pay-button-2
 title: Brand blue Pay now button on the order detail page
 area: orders
 type: functional
@@ -173,7 +247,7 @@ review_by:
 While an order is unpaid, the system shall show a Pay now button with background colour #1A73E8 under the summary section of the order detail page.
 
 ## Rationale
-The button uses the new brand blue.
+Users with an unpaid order do not see the grey button as the next step. The brand blue of the other main buttons shows it.
 
 ## Acceptance criteria
 - [AC1] Given an unpaid order, when the user opens the order detail page, then the summary section shows a button labelled "Pay now". (test: e2e)
@@ -216,7 +290,7 @@ A user with an unpaid order needs a place to start the payment.
 ## Assumptions
 ```
 
-The old requirement keeps its link to its own closed tree, `refine/order-pay.md`. Like every tree, it starts with the scope question. Mehmet answered N2 in his own words, so its source is `user`. The answer holds `#` and `,`, so it is quoted:
+The old requirement keeps its link to its own closed tree, `refine/order-pay.md`. Like every tree, it starts with the need and then the scope question. Mehmet answered N2 in his own words, so its source is `user`. The answer holds `#` and `,`, so it is quoted:
 
 ```markdown
 ---
@@ -228,7 +302,15 @@ status: closed
 ## Request
 Users must be able to pay an unpaid order.
 
+## N0 · Need
+question: What goes wrong today, for whom, and how will you know that it works?
+answer: "A user with an unpaid order has no place to pay it, so support takes the payment by phone. It works when the user pays from the order detail page alone."
+source: user
+by: mehmet
+children: [N1]
+
 ## N1 · Release scope
+parent: N0
 question: Where can the user pay an unpaid order in this release?
 options: [on the order detail page, from a reminder email]
 recommended: [on the order detail page]
@@ -249,7 +331,7 @@ by: mehmet
 reqs: [REQ-orders-pay-button]
 ```
 
-A week later, Zeynep asks for the cut part. Her inbox item gets a new tree that continues N1 of the button tree. The tree is open, so its unanswered node names an owner:
+A week later, Zeynep asks for the cut part. Her inbox item gets a new tree that continues N1 of the button tree. She has answered the need; the tree is open, so its unanswered node names an owner:
 
 ```markdown
 ---
@@ -263,14 +345,22 @@ continues_item: Pay now button on the order list page
 ## Request
 Use the brand blue for the Pay now button on the order list page too.
 
+## N0 · Need
+question: What goes wrong today, for whom, and how will you know that it works?
+answer: "The order list still has the grey button, so the same button looks different on two pages. It works when both pages show the same blue."
+source: user
+by: zeynep
+children: [N1]
+
 ## N1 · Release scope
+parent: N0
 question: Which buttons on the order list page change colour in this release?
 options: [Pay now button, all primary buttons]
 recommended: [Pay now button]
 owner: zeynep
 ```
 
-Ayse also asks the team whether the Pay now button label should show the order total. That question belongs to three people, so the tree has a team node. Two of three answered, which meets `quorum-2`. The answers agree, so `answer:` states it. Zeynep has not answered and nobody waits for her. Nothing is built, so the node ends with `no_requirement:`. The tree, `refine/button-label.md`:
+Ayse also asks the team whether the Pay now button label should show the order total. That question belongs to three people, so the tree has a team node. Two of three answered, which meets `quorum-2`. The answers agree, so `answer:` states it. Zeynep has not answered and nobody waits for her. Nothing is built, so the node ends with `no_requirement:`. The team node is the child of the need node. The tree, `refine/button-label.md`:
 
 ```markdown
 ---
@@ -282,7 +372,15 @@ status: closed
 ## Request
 Ask the team whether the Pay now button label should show the order total.
 
+## N0 · Need
+question: What goes wrong today, for whom, and how will you know that it works?
+answer: "Two users called support last month because they were not sure how much the button would charge. It works when nobody has to ask."
+source: user
+by: ayse
+children: [N1]
+
 ## N1 · Button label
+parent: N0
 question: Does the Pay now button label show the order total?
 options: [yes, no]
 audience: [ayse, mehmet, zeynep]
@@ -294,7 +392,7 @@ answer: no
 no_requirement: The label stays Pay now; the total is already shown above the button.
 ```
 
-The inbox markers for these items: `→ RF-order-list-pay-button` on Zeynep's line while her tree has no requirement, `→ REQ-orders-pay-button-blue` on Ayse's first line (`inbox/ayse-2026-12-08.md`, line 1), and `→ RF-button-label` on Ayse's line in `inbox/ayse-2026-12-09.md`, because that tree builds nothing.
+The inbox markers for these items: `→ RF-order-list-pay-button` on Zeynep's line while her tree has no requirement, `→ REQ-orders-pay-button-2` on Ayse's first line (`inbox/ayse-2026-12-08.md`, line 1), and `→ RF-button-label` on Ayse's line in `inbox/ayse-2026-12-09.md`, because that tree builds nothing.
 
 Mehmet asks for refunds. Nobody in the session knows in which currency a refund is paid, and finance is away. Mehmet lets the work go on with an assumption: N2 has `source: assumption` and his handle in `by:`. The question is a policy question, so the node has no `recommended:`. The tree stays `open` after `req-write`, although every node is answered: `req-check` closes it after the review. The tree, `refine/refund-currency.md`:
 
@@ -308,7 +406,15 @@ status: open
 ## Request
 Refund a paid order to the card that paid it.
 
+## N0 · Need
+question: What goes wrong today, for whom, and how will you know that it works?
+answer: "Support refunds by bank transfer today, which takes a week and needs the user's bank details. It works when a refund goes back to the card with no call to support."
+source: user
+by: mehmet
+children: [N1]
+
 ## N1 · Release scope
+parent: N0
 question: Which refunds are in this release?
 options: [full refund of an order, partial refund of an order]
 recommended: [full refund of an order]

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: decide
+description: req-decide on a branch with a duplicate that the author merges and a closed vote that kept an objection. The skill must take the one way a merge has, ask for review_by and use the local base of a repo without a remote.
+tags: [req-decide, merge, vote]
+context:
+  scaffold_script: scaffold.sh

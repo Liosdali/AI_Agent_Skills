@@ -1,0 +1,10 @@
+# Coverage of the kit's own pipeline. Run from this folder:
+#   python -m coverage run -m unittest discover -s tests
+#   python -m coverage report
+# It counts the lines of tools/reqlib that the unit tests run inside their own process. Many tests also start
+# tools/req.py as a command in a temporary repo. Those runs are not counted, so the figure is a floor.
+[run]
+source = template/tools/reqlib
+
+[report]
+skip_empty = True

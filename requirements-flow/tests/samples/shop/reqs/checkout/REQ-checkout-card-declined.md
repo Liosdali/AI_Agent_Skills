@@ -15,13 +15,12 @@ source: inbox/ayse-2026-12-08.md#L1
 review_by:
 ---
 ## Statement
-If the card is declined, then the system shall show the message "Your card was declined" and keep the order unpaid.
+If the card is declined, then the system shall show the message "Your card was declined".
 
 ## Rationale
-A user whose card is declined must know why the payment did not go through, and must not be charged.
+A user who pays from home has nobody to ask, so the page says why the payment did not go through.
 
 ## Acceptance criteria
 - [AC1] Given a card that Stripe declines, when the user pays, then the page shows "Your card was declined". (test: e2e)
-- [AC2] Given a card that Stripe declines, when the user pays, then the order status stays "unpaid". (test: integration)
 
 ## Assumptions

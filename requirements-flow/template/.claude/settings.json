@@ -10,11 +10,27 @@
       "Edit(**/decisions/*/result.md)",
       "Edit(**/decisions/*/summary-*.md)",
       "Edit(**/releases/**)",
-      "Bash(*--no-verify*)",
-      "PowerShell(*--no-verify*)"
+      "Edit(**/reports/approval/**)",
+      "Edit(**/decisions/*/facilitator.md)",
+      "Edit(**/team.md)",
+      "Edit(**/req.config)"
     ]
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "in=$(cat); case \"$in\" in *git*) ;; *) exit 0 ;; esac; top=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --show-toplevel 2>/dev/null) || top=${CLAUDE_PROJECT_DIR:-.}; if [ -f \"$top/tools/req.sh\" ]; then printf '%s' \"$in\" | sh \"$top/tools/req.sh\" guard --hook || exit 2; fi",
+            "timeout": 30,
+            "statusMessage": "Commit guard"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Write|Edit",
@@ -22,7 +38,7 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "sh \"$CLAUDE_PROJECT_DIR/tools/req.sh\" check --hook",
+            "command": "top=$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --show-toplevel 2>/dev/null) || top=${CLAUDE_PROJECT_DIR:-.}; if [ -f \"$top/tools/req.sh\" ]; then sh \"$top/tools/req.sh\" check --hook --tool-input || exit 2; else echo \"requirements check: $top/tools/req.sh not found; the edit was not checked\" >&2; exit 2; fi",
             "timeout": 60,
             "statusMessage": "Requirements check"
           }

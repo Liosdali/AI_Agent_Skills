@@ -1,6 +1,6 @@
 ---
 name: req-verify
-description: Checks the code against a compiled release after req-implement. Runs the tests and trace, opens every marked test and the code behind it, and classes each requirement as aligned, drift or gap with file:line evidence. Writes or prints a report and sets status done only when the user agrees.
+description: Checks the code against a compiled release after req-implement. Runs the tests and trace, opens every marked test and the code behind it, and classes each requirement as aligned, drift or gap with file:line evidence. Writes the report into the requirements repo and sets status done only when the user agrees.
 argument-hint: "[release name or path to the release file]"
 ---
 
@@ -9,6 +9,8 @@ argument-hint: "[release name or path to the release file]"
 Release: $ARGUMENTS
 
 Check the code against the release file. Trust no claim on its own: not an implementer's summary, not a marker, not a trace line. Each finding needs evidence that you saw in this session: a file and line, a test result or a trace line. You report; you do not fix. Code, tests and requirement text stay as they are.
+
+Language: the headings and keys of the verify report stay as this skill writes them (`## Aligned`, `## Manual checks`, `checked:`); the check reads them. The sentences under them are in the language of `lang:` in `<req-root>/req.config`; with `lang: tr`, read `writing-tr.md` in the `req-write` skill folder (next to this skill's folder) first. Quote requirement text and code unchanged, never translated. Talk to the user in the language they write in.
 
 ## Steps
 
@@ -19,15 +21,16 @@ Check the code against the release file. Trust no claim on its own: not an imple
    - **One repo:** this repo's `AGENTS.md` has a `Requirements root:` line, and this repo holds the code. `<req-root>` is that folder (`.` means the repo root). Run every command from the repo root. Trace command: `sh tools/req.sh trace --release <X>`.
    - **Dedicated requirements repo:** the requirements have a repo of their own and the code lives in another. Ask the user for the local path of the repo you are not in, unless the given path already lies in it. Read `<req-root>` from the `Requirements root:` line of the requirements repo's `AGENTS.md`. Run the tests in the code repo. Run trace from the requirements repo root, with the absolute path of the code repo: `sh tools/req.sh trace --release <X> --code <code repo>`.
    - If you cannot tell which case applies, ask.
+   - Then run `sh tools/req.sh version --need 2.6.0` from the root of the requirements repo. If it fails, whatever it prints, stop: its `tools/` folder is older than this skill. Tell the user to update it (kit README, "Update an installed repo").
 3. Read `<req-root>/releases/<X>.md`. If it does not exist, stop: there is no compiled release to verify. If the requirements repo has no tag `req/<X>`, ask the user whether the release file is merged.
 4. In the code repo, note the commit (`git rev-parse HEAD`) and the uncommitted files (`git status --short`). The tests and trace read the working tree, so the report names both.
-5. Ask the user where the implementation started: a commit, a branch or the base of a PR. Step 4 needs the diff from there. If nobody knows, go on without it and say so in the summary.
+5. Find where the implementation started. Read `<req-root>/reports/implement/<X>.md` when it exists: its `started at:` line names the commit, and it lists the stop reports and the tests that were changed. They are leads, not evidence. Without the file, ask the user: a commit, a branch or the base of a PR. Step 4 needs the diff from there. If nobody knows, go on without it and say so in the summary.
 
 ### 2. Run the checks
 
 1. Read the code repo's `AGENTS.md` and `CLAUDE.md`. Take from them the test command for each layer (`unit`, `integration`, `e2e`) and the test folders. If you find no test command there or in the repo's build files, ask the user.
 2. Run the full test command and keep the output. If the tests cannot run at all, stop and ask the user. Note each failing test and each skipped test.
-3. Run the trace command for the whole release. Keep its output unchanged. It exits 1 while a criterion is `missing`; go on.
+3. Run the trace command for the whole release. When the test command can write its results as JUnit XML (pytest `--junitxml=<file>`, Jest with `jest-junit`, Maven and Gradle write it for every run, Go through `gotestsum --junitfile <file>`), write them in step 2 and add `--results <file or folder>`: each line then says whether the marked test `passed`, was `skipped`, `failed` or has `no result`, and only `passed` counts. That is a second witness for step 3.2, not a replacement. A line `<ID>: carried over to release <Y>` names a requirement that left this release: do not check it, and list it in the summary. Keep the output unchanged. It exits 1 while a criterion is `missing`; go on. An `orphan:` line names a marker that points at no criterion of any requirement; list each one in the report. Exit code 3 means the command could not run: stop and report its message.
 
 ### 3. Check each requirement
 
@@ -78,7 +81,7 @@ Use this shape. An empty section says `None`.
 ```markdown
 # Verify <X>
 
-release: <req-root>/releases/<X>.md · code: <code repo> at <commit> · uncommitted: <files or none> · date: <YYYY-MM-DD>
+release: <req-root>/releases/<X>.md · code: <code repo> at <full commit hash> · uncommitted: <files or none> · date: <YYYY-MM-DD>
 
 ## Summary
 
@@ -87,6 +90,7 @@ release: <req-root>/releases/<X>.md · code: <code repo> at <commit> · uncommit
 - Trace: <the last line of the trace output>
 - Diff: <start>..<commit>, or not checked: <why>
 - Superseded or cancelled since the release: <ID → the ID that supersedes it, ID cancelled, or none>
+- Carried over: <ID → the release it moved to, or none>
 - Assumptions: <ID · the assumption · confirmed, contradicted or not shown, with file:line; or none>
 
 ## Decisions needed
@@ -124,19 +128,24 @@ release: <req-root>/releases/<X>.md · code: <code repo> at <commit> · uncommit
 
 ## Manual checks
 
-- <ID>#AC<n> · "<criterion text>" · where: <screen, route or file> · do: <the steps> · expect: <the exact values to see>
+- <ID>#AC<n> · "<criterion text>" · where: <screen, route or file> · do: <the steps> · expect: <the exact values to see> · checked: not yet
 ```
 
-Where the report goes:
-- **One repo:** write it to `<req-root>/reports/verify/<X>.md`. The subfolder keeps it apart from the comparison reports `reports/<branch>.md`, which the PR check reads. Replace the file of an earlier run for the same release. Trace skips `<req-root>`, so the markers in the report never count as coverage. The team reviews the report in the PR.
-- **Dedicated requirements repo:** print the report in the chat. Write no report file in either repo.
+A manual check is closed by a person, and the report says who: the line ends with `· checked: <handle> <YYYY-MM-DD> pass` or `· checked: <handle> <YYYY-MM-DD> fail`. Write `checked: not yet` until the user tells you who checked it, on which day and with which result. A failed check makes the requirement a gap.
+
+Where the report goes: into the requirements repo, as `<req-root>/reports/verify/<X>.md`, in both layouts. It is the record that `status: done` rests on: the PR check fails on a requirement that becomes `done` unless this file lists it under `## Aligned`.
+- Replace the file of an earlier run for the same release. The subfolder keeps it apart from the comparison reports `reports/<branch>.md`.
+- Keep the `## Aligned` lines in the shape above: each starts with `- <ID>`.
+- Trace skips `<req-root>`, so the markers in the report never count as coverage.
+- **Dedicated requirements repo:** the code is not in this repo, so the header's `code:` names the code repo and the full hash of the commit that was verified. Write nothing into the code repo.
+- The file reaches the base through a pull request, together with the `status: done` changes of step 7. If you are on the base branch of the requirements repo, propose a work branch first (`verify/<X>`, or the name the repo's naming rule gives; never a name that starts with `req/`) and create it only after the user agrees.
 
 ### 7. Propose `done`
 
-1. Propose `status: done` for each aligned requirement. If it has `manual` criteria, ask the user first whether a person checked each one; propose `done` only after they say yes.
+1. Propose `status: done` for each aligned requirement. If it has `manual` criteria, ask the user first who checked each one, on which day and with which result, and write that at the end of its `## Manual checks` line: `· checked: <handle> <YYYY-MM-DD> pass`. The handle is a person of `team.md`. Write it only from what the user says: a "yes, it works" without a name is no record, and you never check a manual criterion yourself. Propose `done` only when every manual criterion of the requirement has a `pass`; the PR check fails on `done` without it.
 2. Never propose `done` for drift or a gap.
 3. Set `done` only for the requirements the user agrees to. Change only the `status:` line in `<req-root>/reqs/<area>/<ID>.md`. On a baselined requirement only `status` and `review_by` may change. With a dedicated requirements repo, the file is in that repo.
-4. Run `sh tools/req.sh check` in the requirements repo. The change goes through a PR like any requirement change. Commit it first, on a branch and with the user's agreement: `check --base` and `compare-hash` refuse to run while `<req-root>/reqs` has uncommitted changes. Then run `req-compare`; it writes the report the PR check needs.
+4. Run `sh tools/req.sh check` in the requirements repo. The change goes through a PR like any requirement change. Commit it first, on a branch and with the user's agreement: `check --base` and `compare-hash` refuse to run while `<req-root>/reqs` has uncommitted changes. A change of `status` alone needs no comparison report: `sh tools/req.sh status --base <base>` then says `comparison: not needed`, and the next step is the pull request. Commit the verify report in the same pull request: without it the PR check fails with `status done needs a verify record`.
 
 ## Do not
 
@@ -145,7 +154,7 @@ Where the report goes:
 - Class a requirement as aligned while a test of it fails, is skipped or is a false trace, or while the statement does not hold in the code.
 - Choose between fixing the code and changing the requirement. The person decides.
 - Edit a requirement to match the code.
-- Treat a `manual` criterion as checked. Only a person checks it.
+- Treat a `manual` criterion as checked, or write its `checked:` record from your own run. Only a person checks it.
 - Write a request for `req-write` into an inbox yourself. The user takes it there.
 - Edit the kit's files (`tools/req.*`, `tools/reqlib/**`) or the code repo's CI to make a check pass.
 - Commit or push without asking the user.
@@ -153,8 +162,8 @@ Where the report goes:
 ## Result
 
 Tell the user, in this order:
-1. Where the report is: the file path, or "printed above".
+1. Where the report is: the file path.
 2. The summary counts and the trace output, unchanged.
 3. The decisions needed, with their owners.
 4. The requirements you propose for `done`, and the manual checks a person must confirm first. Ask which to set.
-5. Next step: `req-implement` for gaps and for drift fixed in code, `req-write` for requirement changes, then `req-verify` again. With no drift and no gap: the PR that sets `done` (`req-compare` writes its report). In the one-repo layout, ask whether to commit the report.
+5. Next step: `req-implement` for gaps and for drift fixed in code, `req-write` for requirement changes, then `req-verify` again. With no drift and no gap: the pull request that carries the report and the `status: done` changes; a change of `status` alone needs no comparison report. Ask whether to commit the report.
